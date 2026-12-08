@@ -10,6 +10,8 @@ tsconfig.json
 dist/hierarchy.js
 dist/adb.js
 dist/context.js
+dist/ios.js
+native/**
 docs/**
 HANDOFF.md
 scripts/**

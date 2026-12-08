@@ -86,3 +86,30 @@ test('chat text lists the real source locations of each pick', async () => {
   assert.match(text, /source: app\/src\/main\/res\/layout\/activity_login\.xml:15 \(layout-id\), app\/src\/main\/java\/com\/example\/app\/LoginActivity\.kt:9 \(view-binding\)/);
   assert.match(text, /Button#login_button \(clickable\)  ◀ \[1\]/);
 });
+
+test('iOS: accessibility identifier in SwiftUI, skipping Pods', async () => {
+  const refs = await findSources(node({ className: 'Switch', resourceId: 'promotions_toggle', text: 'Promotions' }), 'ios');
+  assert.deepEqual(
+    refs.map((r) => `${r.file}:${r.line} ${r.kind}`),
+    // The identifier first; the visible text adds the Toggle's own line.
+    ['ios/Shop/AccountView.swift:9 accessibility-id', 'ios/Shop/AccountView.swift:8 literal-text'],
+  );
+});
+
+test('iOS: Flutter Semantics identifier and literal text', async () => {
+  const byId = await findSources(node({ className: 'Button', resourceId: 'see_all_button', contentDesc: 'See all' }), 'ios');
+  assert.equal(`${byId[0].file}:${byId[0].line} ${byId[0].kind}`, 'flutter/lib/home.dart:8 accessibility-id');
+  // Flutter merges texts with newlines: the first line is searched.
+  const byText = await findSources(node({ className: 'Text', contentDesc: 'Recent sales\nNo sales yet.' }), 'ios');
+  assert.deepEqual(byText.map((r) => `${r.file}:${r.line} ${r.kind}`), ['flutter/lib/home.dart:7 literal-text']);
+});
+
+test('iOS: Localizable.strings entry and the code that uses its key', async () => {
+  const refs = await findSources(node({ className: 'Heading', contentDesc: 'Account' }), 'ios');
+  assert.deepEqual(
+    refs.map((r) => `${r.file}:${r.line} ${r.kind}`),
+    ['ios/Shop/en.lproj/Localizable.strings:2 string-resource', 'ios/Shop/AccountView.swift:13 string-usage'],
+  );
+  const tab = await findSources(node({ className: 'Button', contentDesc: 'Sign out\nTab 4 of 4' }), 'ios');
+  assert.deepEqual(tab.map((r) => `${r.file}:${r.line} ${r.kind}`), ['ios/Shop/AccountView.swift:10 literal-text']);
+});

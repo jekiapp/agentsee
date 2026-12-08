@@ -1,0 +1,17 @@
+{
+  "host": "Device Hub",
+  "window": { "title": "iPhone 17 – iOS 26.5", "frame": { "x": -594, "y": 540, "w": 396, "h": 835 } },
+  "content": { "x": -551, "y": 626, "w": 310, "h": 670 },
+  "nodes": [
+    { "role": "AXHeading", "label": "Account", "enabled": true, "frame": { "x": -538, "y": 660, "w": 200, "h": 31 } },
+    { "role": "AXTextField", "subrole": "AXSearchField", "id": "search_field", "label": "Search settings", "value": "", "enabled": true, "focused": true, "frame": { "x": -538, "y": 700, "w": 284, "h": 36 } },
+    { "role": "AXSecureTextField", "label": "Password", "enabled": true, "frame": { "x": -538, "y": 745, "w": 284, "h": 36 } },
+    { "role": "AXGroup", "enabled": true, "frame": { "x": -551, "y": 800, "w": 310, "h": 110 }, "children": [
+      { "role": "AXCheckBox", "subrole": "AXSwitch", "id": "order_updates_toggle", "title": "Order updates", "value": "1", "enabled": true, "frame": { "x": -551, "y": 800, "w": 310, "h": 55 } },
+      { "role": "AXCheckBox", "subrole": "AXSwitch", "id": "promotions_toggle", "title": "Promotions", "value": "0", "enabled": false, "frame": { "x": -551, "y": 855, "w": 310, "h": 55 } }
+    ] },
+    { "role": "AXButton", "label": "Sign out", "enabled": true, "frame": { "x": -551, "y": 930, "w": 310, "h": 44 } },
+    { "role": "AXButton", "label": "Account\nTab 4 of 4", "selected": true, "enabled": true, "frame": { "x": -318.5, "y": 1240, "w": 77.5, "h": 56 } },
+    { "role": "AXStaticText", "label": "Off screen", "enabled": true, "frame": { "x": -551, "y": 1400, "w": 100, "h": 20 } }
+  ]
+}

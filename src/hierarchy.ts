@@ -120,11 +120,19 @@ export function shortClass(className: string): string {
   return className.slice(className.lastIndexOf('.') + 1);
 }
 
+/** Multi-line labels (iOS merges child texts with newlines) joined with " · ". */
+export function oneLine(s: string): string {
+  return s
+    .split(/\s*\n\s*/)
+    .filter((part) => part && part !== '•')
+    .join(' · ');
+}
+
 /** A readable one-line label, e.g. `Button#login_button "Sign in"`. */
 export function label(n: UiNode): string {
   let s = shortClass(n.className) || 'node';
   if (n.resourceId) s += `#${idName(n.resourceId)}`;
-  const t = n.text || n.contentDesc;
+  const t = oneLine(n.text || n.contentDesc);
   if (t) s += ` "${t.length > 40 ? t.slice(0, 37) + '...' : t}"`;
   return s;
 }

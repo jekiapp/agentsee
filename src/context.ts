@@ -6,6 +6,7 @@ export interface Capture {
   screenshot: Buffer;
   activity?: string;
   device?: string;
+  platform?: 'android' | 'ios';
   capturedAt: string;
 }
 
@@ -97,9 +98,13 @@ export function trimmedTree(h: Hierarchy, pickIds: number[]): string {
 /** The text that goes into the chat after the annotated screenshot. */
 export function chatText(capture: Capture, picks: Pick[]): string {
   const h = capture.hierarchy;
-  const where = [capture.activity && `\`${capture.activity}\``, capture.device && `on ${capture.device}`].filter(Boolean).join(' ');
+  const ios = capture.platform === 'ios';
+  const where = [capture.activity && `from \`${capture.activity}\``, capture.device && `on ${capture.device}`].filter(Boolean).join(' ');
   const lines = [
-    `Android UI components picked with AgentSee${where ? ` from ${where}` : ''}. The red numbered boxes in the screenshot match [n] below.`,
+    `${ios ? 'iOS' : 'Android'} UI components picked with AgentSee${where ? ` ${where}` : ''}. The red numbered boxes in the screenshot match [n] below.`,
+    ...(ios
+      ? ['iOS elements come from the accessibility tree: Button/Text/... are accessibility roles, #name is the accessibility identifier, and bounds are screenshot pixels.']
+      : []),
     '',
   ];
 
@@ -120,7 +125,7 @@ export function chatText(capture: Capture, picks: Pick[]): string {
     lines.push(`    path: ${ancestry(h, n).map(label).join(' › ')}`);
     if (!n.resourceId) {
       const named = nearestIdentified(h, n);
-      if (named) lines.push(`    no resource id; nearest named ancestor: ${label(named)}`);
+      if (named) lines.push(`    no ${ios ? 'accessibility identifier' : 'resource id'}; nearest named ancestor: ${label(named)}`);
     }
   });
 

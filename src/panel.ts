@@ -16,7 +16,7 @@ export type FromWebview =
 export interface DeviceOption {
   serial: string;
   label: string;
-  group: 'Emulators' | 'Devices';
+  group: 'Emulators' | 'iOS Simulators' | 'Devices';
   disabled?: string;
 }
 
@@ -91,6 +91,8 @@ export class PickerPanel {
       type: 'screen',
       image: `data:image/png;base64,${c.screenshot.toString('base64')}`,
       activity: c.activity ?? '',
+      // iOS has no activity: the header shows the simulator instead.
+      heading: c.platform === 'ios' ? c.device ?? 'iOS Simulator' : '',
       time: new Date(c.capturedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
       nodes: panelNodes(c.hierarchy.nodes),
     });
@@ -538,7 +540,7 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
         o.selected = true;
         sel.appendChild(o);
       }
-      for (const group of ['Emulators', 'Devices']) {
+      for (const group of ['Emulators', 'iOS Simulators', 'Devices']) {
         const list = m.devices.filter((d) => d.group === group);
         if (!list.length) continue;
         const og = document.createElement('optgroup');
@@ -559,9 +561,9 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
       const act = m.activity || '';
       const slash = act.indexOf('/');
       const cls = act.slice(slash + 1);
-      $('act').textContent = cls.slice(cls.lastIndexOf('.') + 1) || 'Unknown screen';
-      $('actSub').textContent = [slash > 0 ? act.slice(0, slash) : '', m.time].filter(Boolean).join(' · ');
-      $('act').parentElement.title = act;
+      $('act').textContent = m.heading || cls.slice(cls.lastIndexOf('.') + 1) || 'Unknown screen';
+      $('actSub').textContent = [m.heading ? 'accessibility tree' : slash > 0 ? act.slice(0, slash) : '', m.time].filter(Boolean).join(' · ');
+      $('act').parentElement.title = m.heading || act;
       const img = $('shot');
       img.onload = () => {
         hasScreen = true;

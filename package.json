@@ -1,7 +1,7 @@
 {
   "name": "agentsee",
   "displayName": "AgentSee",
-  "description": "Let your coding agent see your running Android app: pick UI components on the screen and send them, numbered and boxed in red, with their hierarchy and source locations, to Cursor's chat.",
+  "description": "Let your coding agent see your running Android or iOS Simulator app: pick UI components on the screen and send them, numbered and boxed in red, with their hierarchy and source locations, to Cursor's chat.",
   "version": "0.2.0",
   "publisher": "jekiapp",
   "license": "MIT",
@@ -19,6 +19,10 @@
     "agent",
     "cursor",
     "uiautomator",
+    "ios",
+    "ios simulator",
+    "swiftui",
+    "flutter",
     "jetpack compose",
     "screenshot"
   ],

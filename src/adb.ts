@@ -88,6 +88,10 @@ export interface Device {
   emulator: boolean;
   /** Set when the device is listed but can't be used, e.g. unauthorized. */
   disabledReason?: string;
+  /** Android unless set. */
+  platform?: 'android' | 'ios';
+  /** iOS Simulators: the simulator's name, which is also Device Hub's window title. */
+  name?: string;
 }
 
 /** Every device adb knows about, including ones that can't be used yet (shown disabled). */

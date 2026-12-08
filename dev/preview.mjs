@@ -24,6 +24,21 @@ await esbuild.build({
 });
 const { html, panelNodes } = require(path.join(out, 'panel.cjs'));
 const { parseHierarchy, idName } = require(path.join(root, 'dist/hierarchy.js'));
+const { axToHierarchy } = require(path.join(root, 'dist/ios.js'));
+
+/** iOS mock tree -> the helper's JSON dump. Frames are already in pixels, so the content rect is the screen. */
+function toAxDump(tree) {
+  const conv = (n) => {
+    const f = new Set((n.flags ?? '').split(/\s+/).filter(Boolean));
+    return {
+      role: n.cls, subrole: n.subrole, id: n.id, label: n.desc, title: n.title, value: n.value,
+      enabled: !f.has('disabled'), selected: f.has('selected') || undefined,
+      frame: { x: n.b[0], y: n.b[1], w: n.b[2] - n.b[0], h: n.b[3] - n.b[1] },
+      children: (n.children ?? []).map(conv),
+    };
+  };
+  return { host: 'Device Hub', window: { title: '' }, content: { x: 0, y: 0, w: size.W, h: size.H }, nodes: (tree.children ?? []).map(conv) };
+}
 
 // ---------- mock tree -> uiautomator XML -> the real parser ----------
 const attr = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -42,6 +57,10 @@ function toXml(n, pkg) {
 }
 
 function mockSources(screen, node, i) {
+  if (screen.platform === 'ios') {
+    if (node.resourceId) return [{ file: screen.code, line: 20 + (i % 60), kind: 'accessibility-id' }];
+    return node.contentDesc ? [{ file: screen.code, line: 14 + (i % 60), kind: 'literal-text' }] : [];
+  }
   if (!node.resourceId) {
     return node.text ? [{ file: 'app/src/main/res/values/strings.xml', line: 12 + (i % 40), kind: 'string-resource' }] : [];
   }
@@ -57,11 +76,15 @@ function mockSources(screen, node, i) {
 const built = {};
 for (const [key, s] of Object.entries(screens)) {
   const pkg = s.compose ? '' : 'com.example.shop';
-  const xml = `<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0">${toXml(s.tree, pkg)}</hierarchy>`;
-  const h = parseHierarchy(xml);
+  const h =
+    s.platform === 'ios'
+      ? axToHierarchy(toAxDump(s.tree), size.W, size.H)
+      : parseHierarchy(`<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0">${toXml(s.tree, pkg)}</hierarchy>`);
   built[key] = {
     tree: s.tree,
-    activity: s.activity,
+    activity: s.activity ?? '',
+    heading: s.heading ?? '',
+    platform: s.platform ?? 'android',
     nodes: panelNodes(h.nodes),
     sources: Object.fromEntries(h.nodes.map((n, i) => [n.id, mockSources(s, n, i)])),
     // "name" or "name#k" (k-th match, 0-based) -> node id
@@ -132,8 +155,9 @@ function paint(screen) {
         label('9:41', [48, 0, 300, 63], 34, 600, d.dark ? '#ecebf2' : '#1d1b20');
         label('▾ ▴ ■', [700, 0, 1032, 63], 28, 400, d.dark ? '#ecebf2' : '#1d1b20', 'right'); break;
       }
-      case 'text': label(t, b, d.size || 42, d.w, d.c || '#1d1b20', d.align); break;
+      case 'text': label(t || n.desc || '', b, d.size || 42, d.w, d.c || '#1d1b20', d.align); break;
       case 'input': {
+        if (d.ios) { rr(b, 28); x.fillStyle = '#e3e3e8'; x.fill(); label('⌕  ' + (d.hint || ''), [b[0] + 36, b[1], b[2], b[3]], 44, 400, '#8e8e93'); break; }
         rr(b, 20); x.lineWidth = d.focus ? 6 : 3; x.strokeStyle = d.focus ? '#6750A4' : '#79747e'; x.stroke();
         label(n.hint || '', [b[0] + 44, b[1], b[2], b[3]], 44, 400, '#79747e'); break;
       }
@@ -152,15 +176,24 @@ function paint(screen) {
         label(d.t, b, (b[2] - b[0]) * 0.45, 700, d.tc || '#fff', 'center'); break;
       }
       case 'fab': rr(b, 48); x.fillStyle = d.c; x.fill(); label(d.t, b, 90, 400, '#381e72', 'center'); break;
-      case 'card': rr(b, 36); x.fillStyle = d.c; x.fill(); break;
+      case 'card': rr(b, 36); x.fillStyle = d.c; x.fill(); if (d.t) label(d.t, b, 46, 400, d.tc, 'center'); break;
       case 'toolbar': x.fillStyle = '#f3edf7'; x.fillRect(b[0], b[1], b[2] - b[0], b[3] - b[1]); break;
       case 'icon': label(d.t, b, 60, 400, '#1d1b20', 'center'); break;
       case 'row': x.fillStyle = '#e7e0ec'; x.fillRect(b[0] + 48, b[3] - 2, b[2] - b[0] - 96, 2); break;
       case 'switch': {
+        if (d.ios) {
+          rr(b, 30); x.fillStyle = d.on ? '#34c759' : '#e9e9eb'; x.fill();
+          x.beginPath(); x.arc(d.on ? b[2] - 30 : b[0] + 30, (b[1] + b[3]) / 2, 26, 0, Math.PI * 2); x.fillStyle = '#fff'; x.fill(); break;
+        }
         rr(b, 30); x.fillStyle = d.on ? '#6750A4' : '#e7e0ec'; x.fill(); x.lineWidth = 3; x.strokeStyle = d.on ? '#6750A4' : '#79747e'; x.stroke();
         x.beginPath(); x.arc(d.on ? b[2] - 30 : b[0] + 30, (b[1] + b[3]) / 2, d.on ? 22 : 16, 0, Math.PI * 2); x.fillStyle = d.on ? '#fff' : '#79747e'; x.fill(); break;
       }
       case 'nav': {
+        if (d.ios) {
+          const col = d.on ? '#007aff' : '#8e8e93';
+          label('●', [b[0], b[1] + 20, b[2], b[1] + 80], 40, 400, col, 'center');
+          label(d.t, [b[0], b[1] + 90, b[2], b[1] + 130], 30, 500, col, 'center'); break;
+        }
         if (d.on) { rr([b[0] + 75, b[1] + 25, b[2] - 75, b[1] + 95], 35); x.fillStyle = '#4a4458'; x.fill(); }
         label('●', [b[0], b[1] + 25, b[2], b[1] + 95], 34, 400, d.on ? '#e8def8' : '#938f99', 'center');
         label(d.t, [b[0], b[1] + 110, b[2], b[1] + 160], 32, d.on ? 700 : 400, d.on ? '#ecebf2' : '#938f99', 'center'); break;
@@ -172,7 +205,7 @@ function paint(screen) {
 }
 
 function showScreen(screen) {
-  post({ type: 'screen', image: paint(screen), activity: screen.activity, time: '10:24:07', nodes: screen.nodes });
+  post({ type: 'screen', image: paint(screen), activity: screen.activity, heading: screen.heading, time: '10:24:07', nodes: screen.nodes });
   post({ type: 'status', text: screen.nodes.length + ' nodes · 1.8s', kind: 'info' });
 }
 
@@ -185,7 +218,7 @@ function play() {
   if (!screen) return;
   // First render: the skeleton while the capture runs, then the screen (as the extension does).
   const label = (kase.devices.find((d) => d.serial === kase.selected) || {}).label || 'device';
-  post({ type: 'loading', title: 'Capturing ' + label + '…', detail: 'Reading the screen and UI hierarchy…' });
+  post({ type: 'loading', title: 'Capturing ' + label + '…', detail: screen.platform === 'ios' ? 'Reading the screen and accessibility tree…' : 'Reading the screen and UI hierarchy…' });
   post({ type: 'status', text: 'Capturing…', kind: 'busy' });
   if (kase.hold) return;
   const LOAD_MS = 1100;

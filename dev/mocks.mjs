@@ -105,15 +105,46 @@ const compose = el('android.widget.FrameLayout', { b: [0, 0, W, H], draw: { k: '
   ]),
 ]);
 
+// ---------- iOS: SwiftUI account screen, as Device Hub's accessibility tree ----------
+// Classes are AX roles; the preview runs them through the real axToHierarchy.
+const ax = (role, attrs = {}, children = []) => ({ cls: role, ...attrs, children });
+const tab = (i, t, on) => ax('AXButton', { desc: `${t}\nTab ${i + 1} of 4`, flags: on ? 'selected' : '', b: [i * 270, 2230, i * 270 + 270, 2400], draw: { k: 'nav', t, on, ios: true } });
+const iosAccount = ax('Screen', { b: [0, 0, W, H], draw: { k: 'bg', c: '#f2f2f7' } }, [
+  ax('AXHeading', { desc: 'Account', b: [48, 170, 700, 270], draw: { k: 'text', size: 88, w: 700, c: '#000000' } }),
+  ax('AXTextField', { id: 'search_field', desc: 'Search settings', b: [48, 300, 1032, 410], draw: { k: 'input', ios: true, hint: 'Search settings' } }),
+  ax('AXButton', { id: 'profile_card', desc: 'Alex Rivera\nalex@example.com\nEdit profile', b: [48, 460, 1032, 680], draw: { k: 'card', c: '#ffffff' } }, []),
+  ax('AXStaticText', { desc: 'Alex Rivera', b: [260, 500, 900, 570], draw: { k: 'text', size: 52, w: 600, c: '#000000' } }),
+  ax('AXImage', { desc: 'Profile photo', b: [84, 495, 234, 645], draw: { k: 'circle', c: '#007aff', t: 'A' } }),
+  ax('AXStaticText', { desc: 'alex@example.com', b: [260, 580, 900, 640], draw: { k: 'text', size: 40, c: '#8e8e93' } }),
+  ax('AXStaticText', { desc: 'NOTIFICATIONS', b: [84, 740, 700, 800], draw: { k: 'text', size: 34, c: '#8e8e93' } }),
+  ax('AXGroup', { b: [48, 810, 1032, 1150], draw: { k: 'card', c: '#ffffff' } }, [
+    ax('AXCheckBox', { id: 'order_updates_toggle', subrole: 'AXSwitch', title: 'Order updates', value: '1', b: [48, 810, 1032, 980], draw: { k: 'row' } }, []),
+    ax('AXCheckBox', { id: 'promotions_toggle', subrole: 'AXSwitch', title: 'Promotions', value: '0', b: [48, 980, 1032, 1150] }, []),
+  ]),
+  ax('AXStaticText', { desc: 'Order updates', b: [96, 860, 700, 930], draw: { k: 'text', size: 46, c: '#000000' } }),
+  ax('AXStaticText', { desc: 'Promotions', b: [96, 1030, 700, 1100], draw: { k: 'text', size: 46, c: '#000000' } }),
+  ax('AXImage', { b: [850, 865, 990, 925], draw: { k: 'switch', on: true, ios: true } }),
+  ax('AXImage', { b: [850, 1035, 990, 1095], draw: { k: 'switch', on: false, ios: true } }),
+  ax('AXButton', { id: 'sign_out_button', desc: 'Sign out', b: [48, 1230, 1032, 1360], draw: { k: 'card', c: '#ffffff', t: 'Sign out', tc: '#ff3b30' } }),
+  ax('AXStaticText', { desc: 'Version 3.4.1 (812)', b: [48, 1400, 1032, 1460], draw: { k: 'text', size: 34, c: '#8e8e93', align: 'center' } }),
+  ax('AXGroup', { b: [0, 2230, W, H], draw: { k: 'bg', c: '#f9f9f9' } }, []),
+  tab(0, 'Home', false),
+  tab(1, 'Orders', false),
+  tab(2, 'Cart', false),
+  tab(3, 'Account', true),
+]);
+
 const emulators = [
   { serial: 'emulator-5554', label: 'Login 1 (emulator)', group: 'Emulators' },
   { serial: 'emulator-5558', label: 'Galaxy S21 FE (emulator)', group: 'Emulators' },
+  { serial: 'ios:FDE04B9F', label: 'iPhone 17 (iOS 26.5)', group: 'iOS Simulators' },
   { serial: 'R5CR30ABCDE', label: 'SM S921B', group: 'Devices' },
 ];
 
 export const screens = {
   login: { tree: login, activity: 'com.example.shop/.auth.LoginActivity', layout: 'app/src/main/res/layout/activity_login.xml', code: 'app/src/main/java/com/example/shop/auth/LoginActivity.kt' },
   settings: { tree: settings, activity: 'com.example.shop/.settings.SettingsActivity', layout: 'app/src/main/res/layout/item_setting.xml', code: 'app/src/main/java/com/example/shop/settings/SettingsAdapter.kt' },
+  ios: { tree: iosAccount, platform: 'ios', heading: 'iPhone 17 (iOS 26.5)', code: 'ios/Shop/Account/AccountView.swift' },
   compose: { tree: compose, activity: 'com.example.shop/.MainActivity', compose: 'app/src/main/java/com/example/shop/home/HomeScreen.kt' },
 };
 
@@ -124,6 +155,11 @@ export const cases = [
     picks: [['email_input', 'placeholder should say "Work email"'], ['login_button', 'use the outlined style'], ['forgot_password', '']] },
   { id: 'settings', title: 'Views · Long settings list', screen: 'settings', devices: emulators, selected: 'emulator-5554', picks: [['switch_widget#2', 'off by default']] },
   { id: 'compose', title: 'Compose · Dark dashboard', screen: 'compose', devices: emulators, selected: 'emulator-5558', picks: [['balance_card', ''], ['action_transfer', 'hide for new users']] },
+  { id: 'ios', title: 'iOS · SwiftUI account (Device Hub)', screen: 'ios', devices: emulators, selected: 'ios:FDE04B9F',
+    picks: [['promotions_toggle', 'should default to off'], ['profile_card', '']] },
+  { id: 'ios-no-window', title: 'State · iOS: Device Hub not showing it', devices: emulators, selected: 'ios:FDE04B9F',
+    empty: ['Show iPhone 17 in Device Hub', 'AgentSee reads the iOS screen from the window that shows it. Open Device Hub (Xcode › Open Developer Tool) and show <b>iPhone 17</b> in a window, then press Recapture.'],
+    status: ['No Device Hub window is showing iPhone 17.', 'error'] },
   { id: 'capturing', title: 'State · Recapturing (same device)', screen: 'login', devices: emulators, selected: 'emulator-5558', busy: 'Capturing…' },
   { id: 'first-capture', title: 'State · First capture (loading)', screen: 'login', devices: emulators, selected: 'emulator-5558', hold: true },
   { id: 'loading', title: 'State · Looking for devices', devices: emulators, loading: true },

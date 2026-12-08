@@ -3,6 +3,7 @@ import { AdbOptions, currentActivity, Device, dumpHierarchy, findAdb, listDevice
 import { deliver, Delivery } from './chat';
 import { Capture, chatText, Pick } from './context';
 import { parseHierarchy } from './hierarchy';
+import { axToHierarchy, dumpAccessibility, IosError, isIos, listSimulators, pngSize, simScreenshot, udidOf } from './ios';
 import { DeviceOption, FromWebview, PickerPanel } from './panel';
 import { findSources, initSourceIndex, SourceRef } from './sourceMap';
 
@@ -53,7 +54,8 @@ function pickSession(context: vscode.ExtensionContext): Promise<{ png: Buffer; t
   let serial: string | undefined;
   let capture: Capture | undefined;
   let captureGen = 0;
-  const labels = new Map<string, string>();
+  const known = new Map<string, Device>();
+  const helper = context.asAbsolutePath('dist/agentsee-ax');
   const sources = new Map<number, Promise<SourceRef[]>>();
 
   return new Promise((resolve) => {
@@ -71,15 +73,25 @@ function pickSession(context: vscode.ExtensionContext): Promise<{ png: Buffer; t
 
     async function refreshDevices() {
       panel.status('Looking for devices…', 'busy');
-      let devices: Device[] = [];
-      try {
-        devices = await listDevices({ adbPath });
-      } catch (err) {
-        const message = errText(err);
+      // Android devices through adb and booted iOS Simulators; either may be missing.
+      const [android, simulators] = await Promise.all([
+        listDevices({ adbPath }).then(
+          (d) => ({ devices: d, error: undefined as string | undefined }),
+          (err) => ({ devices: [] as Device[], error: errText(err) }),
+        ),
+        listSimulators(),
+      ]);
+      const devices = [...android.devices, ...simulators];
+      if (android.error) log.appendLine(`adb: ${android.error}`);
+      if (android.error && !devices.length) {
+        const message = android.error;
         panel.devices([], undefined);
         panel.status(/ENOENT/.test(message) ? 'adb not found' : 'adb failed', 'error');
         if (/ENOENT/.test(message)) {
-          panel.empty('adb not found', 'Install Android SDK platform-tools, or set <code>agentsee.adbPath</code> in Settings.');
+          panel.empty(
+            'adb not found',
+            'Install Android SDK platform-tools, or set <code>agentsee.adbPath</code> in Settings. For iOS, boot a simulator and press Recapture.',
+          );
         } else {
           panel.empty("Couldn't list devices", escapeHtml(message));
         }
@@ -88,12 +100,12 @@ function pickSession(context: vscode.ExtensionContext): Promise<{ png: Buffer; t
       const usable = devices.filter((d) => !d.disabledReason);
       const last = context.globalState.get<string>(LAST_DEVICE_KEY);
       serial = (usable.find((d) => d.serial === last) ?? usable[0])?.serial;
-      labels.clear();
-      for (const d of devices) labels.set(d.serial, d.label);
+      known.clear();
+      for (const d of devices) known.set(d.serial, d);
       const options: DeviceOption[] = devices.map((d) => ({
         serial: d.serial,
         label: d.label,
-        group: d.emulator ? 'Emulators' : 'Devices',
+        group: d.platform === 'ios' ? 'iOS Simulators' : d.emulator ? 'Emulators' : 'Devices',
         disabled: d.disabledReason,
       }));
       panel.devices(options, serial);
@@ -102,7 +114,10 @@ function pickSession(context: vscode.ExtensionContext): Promise<{ png: Buffer; t
         if (devices.length) {
           panel.empty('Allow USB debugging', 'Unlock the device and accept the <b>Allow USB debugging?</b> prompt, then press Recapture.');
         } else {
-          panel.empty('No device connected', 'Start an emulator or connect a device with USB debugging on, then press Recapture.');
+          panel.empty(
+            'No device connected',
+            'Start an Android emulator, boot an iOS Simulator, or connect a device with USB debugging on, then press Recapture.',
+          );
         }
         return;
       }
@@ -117,28 +132,62 @@ function pickSession(context: vscode.ExtensionContext): Promise<{ png: Buffer; t
       if (!serial) return;
       const gen = ++captureGen;
       const device = serial;
-      if (fresh) panel.loading(`Capturing ${labels.get(device) ?? device}…`);
+      const info = known.get(device);
+      if (fresh) {
+        panel.loading(
+          `Capturing ${info?.label ?? device}…`,
+          info?.platform === 'ios' ? 'Reading the screen and accessibility tree…' : 'Reading the screen and UI hierarchy…',
+        );
+      }
       panel.status('Capturing…', 'busy');
       const started = Date.now();
       try {
-        const opts: AdbOptions = { adbPath, serial: device };
-        // The dump and the screenshot are taken together so they match as closely as possible.
-        const [xml, png, activity] = await Promise.all([dumpHierarchy(opts), screenshot(opts), currentActivity(opts)]);
+        // The tree and the screenshot are taken together so they match as closely as possible.
+        const next = isIos(device) ? await captureIos(device, info) : await captureAndroid(device);
         if (gen !== captureGen) return; // a newer capture (e.g. another device) has started
-        capture = { hierarchy: parseHierarchy(xml), screenshot: png, activity, device, capturedAt: new Date().toISOString() };
+        capture = next;
         sources.clear();
         panel.showCapture(capture);
         panel.status(`${capture.hierarchy.nodes.length} nodes · ${((Date.now() - started) / 1000).toFixed(1)}s`);
       } catch (err) {
-        if (gen === captureGen) panel.status(errText(err), 'error');
+        if (gen !== captureGen) return;
+        log.appendLine(`Capture failed: ${errText(err)}`);
+        if (err instanceof IosError) {
+          panel.status(err.message, 'error');
+          const help = iosHelp(err, info?.name ?? 'the simulator');
+          // Keep the last screen if there is one; otherwise explain in the screen area.
+          if (!capture) panel.empty(help.title, help.text);
+        } else {
+          panel.status(errText(err), 'error');
+        }
       }
+    }
+
+    async function captureAndroid(device: string): Promise<Capture> {
+      const opts: AdbOptions = { adbPath, serial: device };
+      const [xml, png, activity] = await Promise.all([dumpHierarchy(opts), screenshot(opts), currentActivity(opts)]);
+      return { hierarchy: parseHierarchy(xml), screenshot: png, activity, device, platform: 'android', capturedAt: new Date().toISOString() };
+    }
+
+    async function captureIos(device: string, info: Device | undefined): Promise<Capture> {
+      const name = info?.name;
+      if (!name) throw new Error('Unknown simulator. Press Recapture to list devices again.');
+      const [dump, png] = await Promise.all([dumpAccessibility(helper, name), simScreenshot(udidOf(device))]);
+      const { width, height } = pngSize(png);
+      return {
+        hierarchy: axToHierarchy(dump, width, height),
+        screenshot: png,
+        device: info.label,
+        platform: 'ios',
+        capturedAt: new Date().toISOString(),
+      };
     }
 
     function sourcesFor(id: number): Promise<SourceRef[]> {
       let p = sources.get(id);
       if (!p) {
         const node = capture!.hierarchy.nodes[id];
-        p = findSources(node).catch(() => []);
+        p = findSources(node, capture!.platform).catch(() => []);
         sources.set(id, p);
       }
       return p;
@@ -191,6 +240,30 @@ async function openSource(file: string, line: number) {
   const doc = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, file));
   const pos = new vscode.Position(Math.max(0, line - 1), 0);
   await vscode.window.showTextDocument(doc, { selection: new vscode.Range(pos, pos), viewColumn: vscode.ViewColumn.Beside, preview: true });
+}
+
+/** What to tell the user when the simulator screen can't be read. */
+function iosHelp(err: IosError, name: string): { title: string; text: string } {
+  const n = escapeHtml(name);
+  switch (err.code) {
+    case 'not-trusted':
+      return {
+        title: 'Allow Accessibility for Cursor',
+        text: 'AgentSee reads the simulator screen through macOS Accessibility. Turn on <b>Cursor</b> in System Settings › Privacy &amp; Security › Accessibility, then press Recapture.',
+      };
+    case 'no-host':
+    case 'no-window':
+      return {
+        title: `Show ${n} in Device Hub`,
+        text: `AgentSee reads the iOS screen from the window that shows it. Open Device Hub (Xcode › Open Developer Tool) and show <b>${n}</b> in a window, then press Recapture.`,
+      };
+    case 'minimized':
+      return { title: `${n} is minimised`, text: 'Restore the Device Hub window that shows it, then press Recapture.' };
+    case 'no-content':
+      return { title: `${n} isn't on screen`, text: 'Device Hub shows the simulator but not its screen. Wait for it to finish booting, then press Recapture.' };
+    default:
+      return { title: "Couldn't read the simulator screen", text: escapeHtml(err.message) };
+  }
 }
 
 function escapeHtml(s: string): string {
