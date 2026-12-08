@@ -1,0 +1,16 @@
+src/**
+test/**
+node_modules/**
+**/*.map
+esbuild.mjs
+tsconfig.json
+.gitignore
+.vscode/**
+*.vsix
+dist/hierarchy.js
+dist/adb.js
+dist/context.js
+docs/**
+HANDOFF.md
+scripts/**
+dev/**

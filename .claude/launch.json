@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "panel-preview",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "npm run preview && python3 -m http.server 8765 --bind 127.0.0.1 -d dev/out"],
+      "port": 8765
+    }
+  ]
+}
