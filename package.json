@@ -2,7 +2,7 @@
   "name": "agentsee",
   "displayName": "AgentSee",
   "description": "Pick components or areas on a running Android or iOS app and send numbered screenshots, hierarchy, and source locations to Cursor chat.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "jekiapp",
   "repository": {
     "type": "git",

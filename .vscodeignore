@@ -6,6 +6,7 @@ esbuild.mjs
 tsconfig.json
 .gitignore
 .vscode/**
+.claude/**
 *.vsix
 dist/hierarchy.js
 dist/adb.js
