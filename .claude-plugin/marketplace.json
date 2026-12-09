@@ -1,0 +1,5 @@
+{
+  "name": "agentsee",
+  "owner": { "name": "jekiapp" },
+  "plugins": [{ "name": "agentsee", "source": "./plugin" }]
+}

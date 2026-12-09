@@ -1,0 +1,8 @@
+{
+  "name": "agentsee",
+  "version": "0.1.0",
+  "description": "Point at parts of your running Android or iOS app and send Claude a numbered screenshot, component details and source locations.",
+  "author": { "name": "jekiapp" },
+  "repository": "https://github.com/jekiapp/agentsee",
+  "license": "MIT"
+}

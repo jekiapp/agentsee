@@ -1,4 +1,6 @@
 node_modules/
 dist/
+# Installed straight from the repository, so its build is committed.
+!plugin/dist/
 *.vsix
 dev/out/

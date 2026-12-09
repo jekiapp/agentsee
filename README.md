@@ -24,6 +24,18 @@ Keep the sidebar open while you work. Click **Recapture** to read the current sc
 
 Want a shortcut? Open **Keyboard Shortcuts** in Cursor settings, search for **AgentSee**, and assign one to **AgentSee: Pick Components to Chat**.
 
+## Use AgentSee with Claude Code
+
+Install the plugin from a Claude Code session in your terminal:
+
+```
+/plugin install agentsee --marketplace jekiapp/agentsee
+```
+
+Then, in your app's project folder, run `/agentsee:pick`. A picker opens in your browser: pick components, add notes and click **Send to Claude**. Claude waits for you, then gets the same screenshot and details. Closing the tab cancels. Clicking a source location copies it.
+
+You need macOS, [Node.js](https://nodejs.org) 18 or newer, and `adb` or Xcode. If `adb` isn't found, set `AGENTSEE_ADB` to its path. For iOS, allow the app running Claude Code (your terminal, or Claude) under **System Settings › Privacy & Security › Accessibility**.
+
 ## How it works
 
 1. `adb exec-out uiautomator dump /dev/tty` (falling back to a dump on `/sdcard`), `adb exec-out screencap -p` and `dumpsys window` capture the hierarchy, screenshot and activity together.
