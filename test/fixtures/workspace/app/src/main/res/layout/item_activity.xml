@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/feed_activity_item">
+
+    <androidx.constraintlayout.widget.ConstraintLayout android:id="@+id/feed_header_text">
+
+        <ImageView
+            android:id="@+id/user_rank_insignia"
+            app:layout_constraintStart_toEndOf="@+id/user_name" />
+
+        <TextView
+            android:id="@+id/user_name"
+            android:textColor="@color/dark_text" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+</LinearLayout>

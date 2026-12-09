@@ -11,17 +11,16 @@ const email = find((n) => n.resourceId.endsWith('/email_input'));
 const signInLabel = find((n) => n.text === 'Sign in');
 const capture = { hierarchy: h, screenshot: Buffer.alloc(0), activity: 'com.example.app/.LoginActivity', device: 'emulator-5554', capturedAt: 'x' };
 
-test('trimmed tree keeps ancestors, siblings and children, and marks picks', () => {
+test('trimmed tree starts at the nearest named ancestor, keeps siblings and children, and marks picks', () => {
   assert.equal(
     ctx.trimmedTree(h, [email.id, signInLabel.id]),
     [
-      'FrameLayout',
-      '  LinearLayout#root',
-      '    TextView#title "Welcome back"',
-      '    EditText#email_input "Email" (clickable, focused)  ◀ [1]',
-      '    Button#login_button (clickable)',
-      '      TextView "Sign in"  ◀ [2]',
-      '    CheckBox "Remember me" (clickable, checked, disabled)',
+      'LinearLayout#root',
+      '  TextView#title "Welcome back"',
+      '  EditText#email_input "Email" (clickable, focused)  ◀ [1]',
+      '  Button#login_button (clickable)',
+      '    TextView "Sign in"  ◀ [2]',
+      '  CheckBox "Remember me" (clickable, checked, disabled)',
     ].join('\n'),
   );
 });
@@ -56,9 +55,8 @@ test('chat text numbers picks with notes, sources and paths', () => {
   assert.ok(lines.includes('    source: app/res/layout/activity_login.xml:18 (layout-id)'));
   assert.ok(lines.includes('[2] TextView "Sign in"'));
   assert.ok(lines.includes('    source: not found in this workspace'));
-  assert.ok(lines.includes('    path: FrameLayout › LinearLayout#root › Button#login_button › TextView "Sign in"'));
-  assert.ok(lines.includes('    no resource id; nearest named ancestor: Button#login_button'));
-  assert.ok(text.includes('Screen hierarchy around the picks (nearby elements only):\nFrameLayout'));
+  assert.ok(lines.includes('    in: LinearLayout#root › Button#login_button'), text);
+  assert.ok(text.includes('Screen hierarchy around the picks (nearby elements only):\nLinearLayout#root'), text);
 });
 
 test('an area pick lists the elements inside it, with their sources, and marks them in the tree', () => {
@@ -76,7 +74,7 @@ test('an area pick lists the elements inside it, with their sources, and marks t
   assert.ok(lines.includes('    the box has these components:'), text);
   assert.ok(lines.includes('      - EditText#email_input "Email" · source: a.xml:3 (layout-id)'), text);
   assert.ok(lines.includes('      - TextView "Sign in"'), text);
-  assert.ok(lines.includes('    inside: FrameLayout › LinearLayout#root'), text);
+  assert.ok(lines.includes('    inside: LinearLayout#root'), text);
   assert.match(text, /EditText#email_input "Email".*◀ \[1\]/);
 });
 

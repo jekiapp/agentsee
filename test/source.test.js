@@ -9,7 +9,7 @@ const esbuild = require('esbuild');
 const stub = path.join(__dirname, 'vscode-stub.js');
 const outdir = mkdtempSync(path.join(os.tmpdir(), 'inspector-src-'));
 esbuild.buildSync({
-  entryPoints: { sourceMap: 'src/sourceMap.ts' },
+  entryPoints: { sourceMap: 'src/core/sourceMap.ts', cursor: 'src/cursor/workspace.ts', claude: 'src/claude/workspace.ts' },
   bundle: true,
   platform: 'node',
   format: 'cjs',
@@ -20,16 +20,27 @@ esbuild.buildSync({
 });
 
 const vscode = require(stub);
-const { findSources, initSourceIndex } = require(path.join(outdir, 'sourceMap.js'));
+const sourceMap = require(path.join(outdir, 'sourceMap.js'));
+const { vscodeWorkspace } = require(path.join(outdir, 'cursor.js'));
+const { nodeWorkspace } = require(path.join(outdir, 'claude.js'));
 const { chatText } = require('../dist/context.js');
 const { parseHierarchy } = require('../dist/hierarchy.js');
+
+// Every lookup runs through both hosts' file access, which must agree.
+let hosts;
+async function findSources(node, platform, ancestors) {
+  const [cursor, claude] = await Promise.all(hosts.map((h) => sourceMap.findSources(h, node, platform, ancestors)));
+  const sorted = (refs) => refs.map((r) => `${r.kind} ${r.file}:${r.line}`).sort();
+  assert.deepEqual(sorted(claude), sorted(cursor));
+  return cursor;
+}
 
 let workspace;
 before(() => {
   workspace = mkdtempSync(path.join(os.tmpdir(), 'inspector-ws-'));
   cpSync(path.join(__dirname, 'fixtures', 'workspace'), workspace, { recursive: true });
   vscode.__setRoot(workspace);
-  initSourceIndex({ subscriptions: [] });
+  hosts = [vscodeWorkspace({ subscriptions: [] }), nodeWorkspace(workspace)];
 });
 after(() => {
   rmSync(workspace, { recursive: true, force: true });
@@ -48,8 +59,8 @@ test('a View id maps to its layout definition, R.id use and view binding, not si
   const refs = await findSources(node({ resourceId: 'com.example.app:id/login_button' }));
   assert.deepEqual(where(refs), [
     'layout-id activity_login.xml:15',
-    'view-binding LoginActivity.kt:9',
     'code-id LoginActivity.kt:10',
+    'view-binding LoginActivity.kt:9',
   ]);
 });
 
@@ -83,7 +94,7 @@ test('chat text lists the real source locations of each pick', async () => {
   const button = h.nodes.find((n) => n.resourceId.endsWith('/login_button'));
   const text = chatText(capture, [{ node: button, note: 'make it outlined', sources: await findSources(button) }]);
   assert.match(text, /\[1\] Button#login_button — make it outlined/);
-  assert.match(text, /source: app\/src\/main\/res\/layout\/activity_login\.xml:15 \(layout-id\), app\/src\/main\/java\/com\/example\/app\/LoginActivity\.kt:9 \(view-binding\)/);
+  assert.match(text, /source: app\/src\/main\/res\/layout\/activity_login\.xml:15 \(layout-id\), app\/src\/main\/java\/com\/example\/app\/LoginActivity\.kt:10 \(code-id\)/);
   assert.match(text, /Button#login_button \(clickable\)  ◀ \[1\]/);
 });
 
@@ -112,4 +123,44 @@ test('iOS: Localizable.strings entry and the code that uses its key', async () =
   );
   const tab = await findSources(node({ className: 'Button', contentDesc: 'Sign out\nTab 4 of 4' }), 'ios');
   assert.deepEqual(tab.map((r) => `${r.file}:${r.line} ${r.kind}`), ['ios/Shop/AccountView.swift:10 literal-text']);
+});
+
+test('a reused id ranks the layout around the pick first, and constraint references are not definitions', async () => {
+  const userName = node({ className: 'android.widget.TextView', resourceId: 'com.example.app:id/user_name', text: 'Semut Hitam' });
+  const ancestors = ['android:id/content', 'com.example.app:id/feed_activity_item', 'com.example.app:id/feed_header_text'].map((resourceId) =>
+    node({ resourceId }),
+  );
+  const refs = await findSources(userName, 'android', ancestors);
+  assert.deepEqual(
+    refs.filter((r) => r.kind === 'layout-id').map((r) => `${path.basename(r.file)}:${r.line}${r.elsewhere ? ' elsewhere' : ''}`),
+    ['item_activity.xml:13', 'item_feed_live.xml:5 elsewhere'],
+  );
+
+  const h = parseHierarchy('<?xml version="1.0"?><hierarchy rotation="0"><node class="android.widget.FrameLayout" bounds="[0,0][9,9]">' +
+    '<node class="android.widget.TextView" resource-id="com.example.app:id/user_name" bounds="[0,0][9,9]" /></node></hierarchy>');
+  const text = chatText({ hierarchy: h, screenshot: Buffer.alloc(0), capturedAt: 'x' }, [{ node: h.nodes[1], note: '', sources: refs }]);
+  assert.match(text, /^    source: \S*item_activity\.xml:13 \(layout-id\), \S*FeedBinder\.kt:4 \(code-id\)$/m);
+  assert.match(text, /^    same id elsewhere: \S*item_feed_live\.xml:5, \S*LiveAdapter\.kt:5$/m);
+});
+
+test('with nothing to tell layouts apart, none is marked elsewhere', async () => {
+  const refs = await findSources(node({ resourceId: 'com.example.app:id/user_name' }));
+  assert.equal(refs.filter((r) => r.kind === 'layout-id').length, 2);
+  assert.ok(refs.every((r) => !r.elsewhere));
+});
+
+test('the code that inflates the on-screen layout comes first; other users of the id are elsewhere', async () => {
+  const userName = node({ className: 'android.widget.TextView', resourceId: 'com.example.app:id/user_name' });
+  const ancestors = [node({ resourceId: 'com.example.app:id/feed_activity_item' })];
+  const refs = await findSources(userName, 'android', ancestors);
+  assert.deepEqual(
+    refs.map((r) => `${r.kind} ${path.basename(r.file)}:${r.line}${r.elsewhere ? ' elsewhere' : ''}`),
+    [
+      'layout-id item_activity.xml:13',
+      'code-id FeedBinder.kt:4',
+      'layout-id item_feed_live.xml:5 elsewhere',
+      // `R.id.userName` in SearchAdapter.kt is a different id, not a view binding of user_name.
+      'code-id LiveAdapter.kt:5 elsewhere',
+    ],
+  );
 });

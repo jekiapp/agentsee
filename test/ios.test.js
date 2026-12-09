@@ -101,18 +101,17 @@ test('chat text names iOS and explains the fields', () => {
   assert.ok(text.includes('[1] Switch#promotions_toggle "Promotions" — default off'));
   assert.ok(text.includes('    Switch · [0,865][1170,1073] · clickable, unchecked, disabled'), text);
   assert.ok(text.includes('    source: ios/Shop/AccountView.swift:9 (accessibility-id)'));
-  assert.ok(text.includes('    path: Screen › Group › Switch#promotions_toggle "Promotions"'));
+  assert.ok(text.includes('    in: Group'));
   assert.ok(text.includes('[2] Button "Sign out"'));
   // No identifier and no named ancestor: no "nearest named ancestor" line.
   assert.ok(!text.includes('nearest named ancestor'));
   assert.equal(
     trimmedTree(h, [byId('promotions_toggle').id]),
     [
-      // As on Android: the pick's ancestors and siblings, not its ancestors' siblings.
-      'Screen',
-      '  Group',
-      '    Switch#order_updates_toggle "Order updates" (clickable, checked)',
-      '    Switch#promotions_toggle "Promotions" (clickable, unchecked, disabled)  ◀ [1]',
+      // As on Android: with no named ancestor, the tree starts at the pick's parent.
+      'Group',
+      '  Switch#order_updates_toggle "Order updates" (clickable, checked)',
+      '  Switch#promotions_toggle "Promotions" (clickable, unchecked, disabled)  ◀ [1]',
     ].join('\n'),
   );
 });
@@ -165,7 +164,7 @@ test('chat text leaves out unnamed neighbours, "more" markers and a redundant pa
   const node = flat.nodes.find((n) => n.resourceId === 'members');
   const text = chatText({ hierarchy: flat, screenshot: Buffer.alloc(0), platform: 'ios', capturedAt: 'x' }, [{ node, note: '', sources: [] }]);
   assert.ok(!text.includes(' more'), text);
-  assert.ok(!text.includes('path:'), text);
+  assert.ok(!text.includes('    in:'), text);
   const tree = text.slice(text.indexOf('(nearby elements only):')).split('\n').slice(1);
   assert.ok(!tree.includes('  Image') && !tree.includes('  Button (clickable)'), text);
   assert.equal(tree.length, 1 + 1 + 12); // root, the pick, the 12 nearest named neighbours
@@ -175,12 +174,11 @@ test('the panel page script parses', () => {
   // The script lives in a template string, where a wrong escape only fails once the page loads.
   const esbuild = require('esbuild');
   const { outputFiles } = esbuild.buildSync({
-    entryPoints: [path.join(__dirname, '..', 'src', 'panel.ts')],
+    entryPoints: [path.join(__dirname, '..', 'src', 'core', 'page.ts')],
     bundle: true,
     platform: 'node',
     format: 'cjs',
     write: false,
-    alias: { vscode: path.join(__dirname, 'vscode-stub.js') },
   });
   const m = { exports: {} };
   new Function('module', 'exports', 'require', outputFiles[0].text)(m, m.exports, require);

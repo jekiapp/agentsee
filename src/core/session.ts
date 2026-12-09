@@ -1,62 +1,41 @@
-import * as vscode from 'vscode';
-import { AdbOptions, currentActivity, Device, dumpHierarchy, findAdb, listDevices, screenshot } from './adb';
-import { deliver, Delivery } from './chat';
+// What the picker does, whichever app hosts it: list devices, capture, resolve sources and send picks.
+
+import { AdbOptions, currentActivity, Device, dumpHierarchy, listDevices, screenshot } from './adb';
 import { Capture, chatText, elementsIn, Pick } from './context';
-import { label, parseHierarchy } from './hierarchy';
+import { ancestry, label, parseHierarchy, UiNode } from './hierarchy';
 import { axToHierarchy, dumpAccessibility, IosError, isIos, listSimulators, pngSize, simScreenshot, udidOf } from './ios';
-import { DeviceOption, FromWebview, PickerView, Region } from './panel';
-import { findSources, initSourceIndex, SourceRef } from './sourceMap';
+import type { DeviceOption, FromWebview, PickerMessages, Region } from './protocol';
+import type { SourceRef } from './sourceMap';
 
-const LAST_DEVICE_KEY = 'agentsee.lastDevice';
-
-let log: vscode.OutputChannel;
-
-export function activate(context: vscode.ExtensionContext) {
-  log = vscode.window.createOutputChannel('AgentSee');
-  initSourceIndex(context);
-  const picker = createPicker(context);
-  context.subscriptions.push(
-    log,
-    vscode.window.registerWebviewViewProvider(PickerView.id, picker, { webviewOptions: { retainContextWhenHidden: true } }),
-    vscode.commands.registerCommand('agentsee.pick', async () => {
-      const wasOpen = picker.open;
-      await vscode.commands.executeCommand(`${PickerView.id}.focus`);
-      // A new page captures when it loads; an existing one is asked to.
-      if (wasOpen) picker.shortcut();
-    }),
-  );
+export interface SessionHost {
+  ui: PickerMessages;
+  /** Path of the iOS accessibility helper. */
+  helper: string;
+  adbPath(): string;
+  /** How to point AgentSee at adb, as simple HTML, e.g. "set <code>…</code> in Settings". */
+  adbHint: string;
+  /** The app that needs macOS Accessibility permission, e.g. "Cursor". */
+  permissionApp: string;
+  findSources(node: UiNode, platform: 'android' | 'ios' | undefined, ancestors: UiNode[]): Promise<SourceRef[]>;
+  lastDevice(): string | undefined;
+  rememberDevice(serial: string): PromiseLike<void> | void;
+  openSource(file: string, line: number): Promise<void>;
+  /** Hand the annotated screenshot and its text to the agent. */
+  deliver(png: Buffer, text: string): Promise<void>;
+  log(line: string): void;
 }
 
-export function deactivate() {}
-
-function config() {
-  return vscode.workspace.getConfiguration('agentsee');
-}
-
-/** The side bar view and what it does: list devices, capture, resolve sources and send picks. */
-function createPicker(context: vscode.ExtensionContext): PickerView {
+export function createSession(host: SessionHost) {
+  const panel = host.ui;
   let adbPath = '';
   let serial: string | undefined;
   let capture: Capture | undefined;
   let captureGen = 0;
   const known = new Map<string, Device>();
-  const helper = context.asAbsolutePath('dist/agentsee-ax');
   const sources = new Map<number, Promise<SourceRef[]>>();
 
-  const panel: PickerView = new PickerView(
-    (msg) =>
-      void onMessage(msg).catch((err) => {
-        log.appendLine(`Error: ${errText(err)}`);
-        panel.status(errText(err), 'error');
-      }),
-    () => {
-      captureGen++;
-      capture = undefined;
-    },
-  );
-
   async function refreshDevices() {
-    adbPath = config().get<string>('adbPath', '') || findAdb();
+    adbPath = host.adbPath();
     panel.status('Looking for devices…', 'busy');
     // Android devices through adb and booted iOS Simulators; either may be missing.
     const [android, simulators] = await Promise.all([
@@ -67,23 +46,20 @@ function createPicker(context: vscode.ExtensionContext): PickerView {
       listSimulators(),
     ]);
     const devices = [...android.devices, ...simulators];
-    if (android.error) log.appendLine(`adb: ${android.error}`);
+    if (android.error) host.log(`adb: ${android.error}`);
     if (android.error && !devices.length) {
       const message = android.error;
       panel.devices([], undefined);
       panel.status(/ENOENT/.test(message) ? 'adb not found' : 'adb failed', 'error');
       if (/ENOENT/.test(message)) {
-        panel.empty(
-          'adb not found',
-          'Install Android SDK platform-tools, or set <code>agentsee.adbPath</code> in Settings. For iOS, boot a simulator and press Recapture.',
-        );
+        panel.empty('adb not found', `Install Android SDK platform-tools, or ${host.adbHint}. For iOS, boot a simulator and press Recapture.`);
       } else {
         panel.empty("Couldn't list devices", escapeHtml(message));
       }
       return;
     }
     const usable = devices.filter((d) => !d.disabledReason);
-    const last = context.globalState.get<string>(LAST_DEVICE_KEY);
+    const last = host.lastDevice();
     serial = (usable.find((d) => d.serial === last) ?? usable[0])?.serial;
     known.clear();
     for (const d of devices) known.set(d.serial, d);
@@ -136,10 +112,10 @@ function createPicker(context: vscode.ExtensionContext): PickerView {
       panel.status(`${capture.hierarchy.nodes.length} nodes · ${((Date.now() - started) / 1000).toFixed(1)}s`);
     } catch (err) {
       if (gen !== captureGen) return;
-      log.appendLine(`Capture failed: ${errText(err)}`);
+      host.log(`Capture failed: ${errText(err)}`);
       if (err instanceof IosError) {
         panel.status(err.message, 'error');
-        const help = iosHelp(err, info?.name ?? 'the simulator');
+        const help = iosHelp(err, info?.name ?? 'the simulator', host.permissionApp);
         // Keep the last screen if there is one; otherwise explain in the screen area.
         if (!capture) panel.empty(help.title, help.text);
       } else {
@@ -157,7 +133,7 @@ function createPicker(context: vscode.ExtensionContext): PickerView {
   async function captureIos(device: string, info: Device | undefined): Promise<Capture> {
     const name = info?.name;
     if (!name) throw new Error('Unknown simulator. Press Recapture to list devices again.');
-    const [dump, png] = await Promise.all([dumpAccessibility(helper, name), simScreenshot(udidOf(device))]);
+    const [dump, png] = await Promise.all([dumpAccessibility(host.helper, name), simScreenshot(udidOf(device))]);
     const { width, height } = pngSize(png);
     return {
       hierarchy: axToHierarchy(dump, width, height),
@@ -172,7 +148,7 @@ function createPicker(context: vscode.ExtensionContext): PickerView {
     let p = sources.get(id);
     if (!p) {
       const node = capture!.hierarchy.nodes[id];
-      p = findSources(node, capture!.platform).catch(() => []);
+      p = host.findSources(node, capture!.platform, ancestry(capture!.hierarchy, node).slice(0, -1)).catch(() => []);
       sources.set(id, p);
     }
     return p;
@@ -196,7 +172,7 @@ function createPicker(context: vscode.ExtensionContext): PickerView {
         break;
       case 'device':
         serial = msg.serial || undefined;
-        if (serial) await context.globalState.update(LAST_DEVICE_KEY, serial);
+        if (serial) await host.rememberDevice(serial);
         capture = undefined;
         await captureScreen(true);
         break;
@@ -216,7 +192,7 @@ function createPicker(context: vscode.ExtensionContext): PickerView {
         break;
       }
       case 'openSource':
-        await openSource(msg.file, msg.line);
+        await host.openSource(msg.file, msg.line);
         break;
       case 'send': {
         if (!capture || !msg.picks.length) return panel.sent(false);
@@ -233,8 +209,7 @@ function createPicker(context: vscode.ExtensionContext): PickerView {
             if (node) picks.push({ node, note: String(p.note ?? ''), sources: await sourcesFor(p.id) });
           }
           const png = Buffer.from(String(msg.dataUrl).replace(/^data:image\/png;base64,/, ''), 'base64');
-          const mode = config().get<Delivery>('delivery', 'paste') === 'attach' ? 'attach' : 'paste';
-          await deliver(png, chatText(c, picks), mode, (line) => log.appendLine(line));
+          await host.deliver(png, chatText(c, picks));
           ok = true;
         } finally {
           panel.sent(ok);
@@ -244,25 +219,31 @@ function createPicker(context: vscode.ExtensionContext): PickerView {
     }
   }
 
-  return panel;
-}
-
-async function openSource(file: string, line: number) {
-  const root = vscode.workspace.workspaceFolders?.[0]?.uri;
-  if (!root) return;
-  const doc = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, file));
-  const pos = new vscode.Position(Math.max(0, line - 1), 0);
-  await vscode.window.showTextDocument(doc, { selection: new vscode.Range(pos, pos), viewColumn: vscode.ViewColumn.Beside, preview: true });
+  return {
+    /** Handle a message from the page; failures are shown there. */
+    handle(msg: FromWebview): Promise<void> {
+      return onMessage(msg).catch((err) => {
+        host.log(`Error: ${errText(err)}`);
+        panel.status(errText(err), 'error');
+      });
+    },
+    /** The page went away: drop the capture and any capture in flight. */
+    reset() {
+      captureGen++;
+      capture = undefined;
+    },
+  };
 }
 
 /** What to tell the user when the simulator screen can't be read. */
-function iosHelp(err: IosError, name: string): { title: string; text: string } {
+function iosHelp(err: IosError, name: string, app: string): { title: string; text: string } {
   const n = escapeHtml(name);
+  const a = escapeHtml(app);
   switch (err.code) {
     case 'not-trusted':
       return {
-        title: 'Allow Accessibility for Cursor',
-        text: 'AgentSee reads the simulator screen through macOS Accessibility. Turn on <b>Cursor</b> in System Settings › Privacy &amp; Security › Accessibility, then press Recapture.',
+        title: `Allow Accessibility for ${a}`,
+        text: `AgentSee reads the simulator screen through macOS Accessibility. Turn on <b>${a}</b> in System Settings › Privacy &amp; Security › Accessibility, then press Recapture.`,
       };
     case 'no-host':
     case 'no-window':

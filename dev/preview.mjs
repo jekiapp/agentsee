@@ -12,14 +12,13 @@ const out = path.join(root, 'dev', 'out');
 mkdirSync(out, { recursive: true });
 const require = createRequire(import.meta.url);
 
-// The real panel module, with `vscode` stubbed.
+// The real page and node mapping.
 await esbuild.build({
-  entryPoints: [path.join(root, 'src/panel.ts')],
+  stdin: { contents: "export { html } from './core/page'; export { panelNodes } from './core/protocol';", resolveDir: path.join(root, 'src'), loader: 'ts' },
   bundle: true,
   platform: 'node',
   format: 'cjs',
   outfile: path.join(out, 'panel.cjs'),
-  alias: { vscode: path.join(root, 'test/vscode-stub.js') },
   logLevel: 'warning',
 });
 const { html, panelNodes } = require(path.join(out, 'panel.cjs'));
@@ -286,7 +285,7 @@ window.acquireVsCodeApi = () => ({
 });
 `;
 
-let page = html({ cspSource: '' });
+let page = html();
 const nonce = /nonce-([A-Za-z0-9]+)/.exec(page)[1];
 page = page.replace('<body>', `<body>\n<script nonce="${nonce}">${stub({ screens: built, cases })}</script>`);
 writeFileSync(path.join(out, 'panel.html'), page);

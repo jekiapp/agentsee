@@ -1,4 +1,4 @@
-import { ancestry, Bounds, Hierarchy, label, nearestIdentified, UiNode } from './hierarchy';
+import { ancestry, Bounds, Hierarchy, label, UiNode } from './hierarchy';
 import type { SourceRef } from './sourceMap';
 
 export interface Capture {
@@ -76,10 +76,29 @@ function enclosing(h: Hierarchy, r: Bounds): UiNode | undefined {
   return holds.sort((a, b) => area(a) - area(b) || b.depth - a.depth)[0];
 }
 
+/** Ancestors named in a pick's short path. */
+const PATH_LENGTH = 3;
+
+/** An id the app gave, not one of Android's own such as android:id/content. */
+const ownId = (n: UiNode) => !!n.resourceId && !n.resourceId.startsWith('android:');
+
+/** The nearest ancestors worth naming, outermost first. The screen root never says anything. */
+function shortPath(chain: UiNode[]): string {
+  const inner = chain.filter((n) => n.parentId !== null);
+  const withId = inner.filter(ownId);
+  return (withId.length ? withId : inner).slice(-PATH_LENGTH).map(label).join(' › ');
+}
+
+/** Where a pick's part of the tree starts: its nearest ancestor with an id, else its parent. */
+function treeRoot(h: Hierarchy, n: UiNode): UiNode {
+  const above = ancestry(h, n).slice(0, -1);
+  return [...above].reverse().find(ownId) ?? above[above.length - 1] ?? n;
+}
+
 /**
- * The part of the screen tree that matters for the picks: every ancestor of a pick, each pick's
- * siblings and children, with picks marked `◀ [n]`. Elements with no id or text are left out,
- * and long sibling lists are cut to the ones nearest a pick.
+ * The part of the screen tree that matters for the picks: from each pick's nearest named ancestor
+ * down to the pick, its siblings and children, with picks marked `◀ [n]`. Elements with no id or
+ * text are left out, and long sibling lists are cut to the ones nearest a pick.
  */
 export function trimmedTree(h: Hierarchy, picks: (number | number[])[]): string {
   // One entry per pick: its element, or the elements inside its area.
@@ -122,8 +141,11 @@ export function trimmedTree(h: Hierarchy, picks: (number | number[])[]): string 
       if (spine.has(id)) render(n.childIds, indent + 1);
     }
   };
+  const roots = new Set(pickIds.map((id) => treeRoot(h, h.nodes[id]).id));
+  // A root inside another root's part of the tree is already shown there.
+  const outermost = [...roots].filter((id) => !ancestry(h, h.nodes[id]).some((a) => a.id !== id && roots.has(a.id) && spine.has(a.id)));
   render(
-    h.nodes.filter((n) => n.parentId === null).map((n) => n.id),
+    outermost.sort((a, b) => a - b),
     0,
   );
   return lines.join('\n');
@@ -158,7 +180,7 @@ export function chatText(capture: Capture, picks: Pick[]): string {
         lines.push('    the box has no component with an id or text');
       }
       const outer = enclosing(h, r);
-      if (outer) lines.push(`    inside: ${ancestry(h, outer).map(label).join(' › ')}`);
+      if (outer) lines.push(`    inside: ${shortPath(ancestry(h, outer)) || label(outer)}`);
       return;
     }
     const n = p.node;
@@ -166,19 +188,12 @@ export function chatText(capture: Capture, picks: Pick[]): string {
     lines.push(`[${i + 1}] ${label(n)}${note ? ` — ${note}` : ''}`);
     const f = flags(n);
     lines.push(`    ${n.className} · [${b.x1},${b.y1}][${b.x2},${b.y2}]${f ? ` · ${f}` : ''}`);
-    if (p.sources.length) {
-      const shown = p.sources.slice(0, MAX_SOURCES).map((s) => `${s.file}:${s.line} (${s.kind})`);
-      lines.push(`    source: ${shown.join(', ')}`);
-    } else {
-      lines.push('    source: not found in this workspace');
-    }
-    // A path of just "screen root › the pick" repeats the line above.
-    const chain = ancestry(h, n);
-    if (chain.length > 2) lines.push(`    path: ${chain.map(label).join(' › ')}`);
-    if (!n.resourceId) {
-      const named = nearestIdentified(h, n);
-      if (named) lines.push(`    no ${ios ? 'accessibility identifier' : 'resource id'}; nearest named ancestor: ${label(named)}`);
-    }
+    const here = p.sources.filter((s) => !s.elsewhere).slice(0, MAX_SOURCES);
+    const elsewhere = p.sources.filter((s) => s.elsewhere).slice(0, MAX_SOURCES);
+    lines.push(`    source: ${here.length ? here.map((s) => `${s.file}:${s.line} (${s.kind})`).join(', ') : 'not found in this workspace'}`);
+    if (elsewhere.length) lines.push(`    same id elsewhere: ${elsewhere.map((s) => `${s.file}:${s.line}`).join(', ')}`);
+    const within = shortPath(ancestry(h, n).slice(0, -1));
+    if (within) lines.push(`    in: ${within}`);
   });
 
   const tree = trimmedTree(

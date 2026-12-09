@@ -16,3 +16,5 @@ native/**
 docs/**
 scripts/**
 dev/**
+plugin/**
+.claude-plugin/**
