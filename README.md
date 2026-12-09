@@ -20,6 +20,16 @@ Nothing is installed on the device. macOS for now.
 
 ## Use AgentSee in Cursor
 
+### Install
+
+1. In Cursor, open **Extensions** (`⇧⌘X`).
+2. Search for **AgentSee**.
+3. Choose the one by **jekiapp** and click **Install**.
+
+Not showing up? Download the `.vsix` from [Open VSX](https://open-vsx.org/extension/jekiapp/agentsee), then run **Extensions: Install from VSIX…** from the Command Palette (`⇧⌘P`).
+
+### Pick and send
+
 1. Run your app on a device or simulator.
 2. In Cursor, open the **AgentSee** sidebar and choose your device.
 3. Click a screen element or drag to select an area. Add an optional note for that component.
