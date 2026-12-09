@@ -2,6 +2,8 @@
 
 **Let your coding agent see your running app.**
 
+![AgentSee: pick a component, add a note, send it to your agent](docs/agentsee.gif)
+
 [Source code](https://github.com/jekiapp/agentsee) · [Report an issue](https://github.com/jekiapp/agentsee/issues)
 
 Open AgentSee from Cursor's sidebar, click the parts you mean on your running Android or iOS app, and send them to chat. The agent gets:

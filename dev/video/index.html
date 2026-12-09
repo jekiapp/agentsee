@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>AgentSee commercial</title>
+<style>
+  :root { --navy:#04163c; --ink:#081a45; --teal:#00dfc0; --lime:#b0fa28; --pick:#e5484d; --hover:#3b8eea;
+    --panel:#151a28; --panel2:#1d2334; --line:#2c3449; --fg:#e8ecf6; --muted:#8d97b0;
+    --sans:"SF Pro Rounded",-apple-system,BlinkMacSystemFont,system-ui,sans-serif; --mono:ui-monospace,"SF Mono",Menlo,monospace; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html,body { background:#000; overflow:hidden; font-family:var(--sans); color:var(--fg); -webkit-font-smoothing:antialiased; }
+  #stage { position:absolute; left:0; top:0; width:1920px; height:1080px; overflow:hidden; transform-origin:0 0;
+    background:radial-gradient(120% 100% at 50% 10%, #14337c 0%, #07194a 45%, #030c27 100%); }
+  .abs { position:absolute; }
+  #dots { position:absolute; inset:0; background-image:radial-gradient(rgba(255,255,255,.11) 2px, transparent 2.5px); background-size:48px 48px; }
+  .blob { position:absolute; border-radius:50%; filter:blur(90px); opacity:.34; }
+
+  /* hook */
+  .bubble { position:absolute; display:flex; align-items:center; gap:22px; padding:26px 38px; border-radius:40px; font-size:42px; font-weight:600; white-space:nowrap; box-shadow:0 24px 60px rgba(0,0,0,.35); }
+  .bubble.you { right:420px; background:#fff; color:var(--ink); border-bottom-right-radius:10px; transform-origin:100% 100%; }
+  .bubble.bot { left:420px; background:var(--panel2); border:2px solid var(--line); border-bottom-left-radius:10px; transform-origin:0 100%; }
+  .headline { position:absolute; left:0; width:1920px; text-align:center; font-weight:800; letter-spacing:-.02em; }
+  em { font-style:normal; color:var(--lime); }
+
+  /* editor window */
+  #camera { position:absolute; inset:0; transform-origin:0 0; }
+  #win { position:absolute; left:230px; top:180px; width:1600px; height:860px; border-radius:22px; background:var(--panel); border:2px solid var(--line); box-shadow:0 50px 120px rgba(0,0,0,.55); }
+  .titlebar { position:absolute; left:0; top:0; right:0; height:52px; border-bottom:2px solid var(--line); }
+  .dot { position:absolute; top:19px; width:14px; height:14px; border-radius:50%; }
+  .titlebar span { position:absolute; top:13px; font-size:18px; color:var(--muted); font-weight:600; }
+  .divider { position:absolute; top:52px; bottom:0; width:2px; background:var(--line); }
+  .head { position:absolute; font-size:15px; letter-spacing:.1em; font-weight:700; color:var(--muted); text-transform:uppercase; }
+
+  /* phone */
+  #phone { position:absolute; left:265px; top:262px; width:360px; height:748px; border-radius:52px; background:#0b0b0e; box-shadow:0 0 0 2px #3a3f4f, 0 24px 50px rgba(0,0,0,.45); }
+  #screen { position:absolute; left:12px; top:12px; width:336px; height:724px; border-radius:42px; background:#f8f9fc; color:#171b26; overflow:hidden; }
+  #screen div { position:absolute; }
+  .field { left:24px; width:288px; height:58px; border-radius:14px; border:2px solid #d5d9e4; background:#fff; padding:16px 18px; font-size:18px; color:#8b91a1; }
+  #loginBtn { left:24px; top:340px; width:288px; height:62px; border-radius:31px; display:flex; align-items:center; justify-content:center; gap:12px; font-size:20px; font-weight:700; }
+  #spin { position:static !important; width:22px; height:22px; border-radius:50%; border:3.5px solid currentColor; border-right-color:transparent; }
+
+  .box { position:absolute; border-radius:8px; }
+  #hover { border:3px dashed var(--hover); background:rgba(59,142,234,.16); }
+  #tip { position:absolute; padding:7px 12px; border-radius:8px; background:#0e1220; border:1.5px solid var(--line); font:600 16px var(--mono); white-space:nowrap; }
+  #pickBox { border:4px solid var(--pick); background:rgba(229,72,77,.12); }
+  .badge { display:flex; align-items:center; justify-content:center; width:32px; height:32px; border-radius:50%; background:var(--pick); color:#fff; font-size:18px; font-weight:800; box-shadow:0 0 0 3px #fff; }
+
+  /* picks */
+  .placeholder { position:absolute; left:680px; top:285px; width:410px; padding:34px 20px; border:2px dashed var(--line); border-radius:14px; text-align:center; color:var(--muted); font-size:19px; line-height:1.5; }
+  #card { position:absolute; left:680px; top:285px; width:410px; height:206px; border-radius:16px; background:var(--panel2); border:2px solid var(--line); }
+  #card > * { position:absolute; }
+  #note { left:18px; top:90px; width:370px; height:52px; border-radius:10px; background:#10141f; border:2px solid var(--line); font-size:19px; padding:12px 14px; white-space:nowrap; overflow:hidden; }
+  .caret { display:inline-block; width:2.5px; height:21px; margin-left:2px; vertical-align:-4px; background:var(--teal); }
+  .chip { display:inline-block; padding:5px 10px; border-radius:20px; border:1.5px solid var(--line); color:#59a8ff; font:600 14px var(--mono); margin-right:6px; }
+  #sendBtn { position:absolute; left:680px; top:958px; width:410px; height:58px; border-radius:12px; display:flex; align-items:center; justify-content:center; gap:14px; font-size:21px; font-weight:700; background:#1b7fd1; color:#fff; }
+  kbd { font:600 15px var(--sans); border:1.5px solid rgba(255,255,255,.55); border-radius:6px; padding:1px 8px; }
+
+  /* chat */
+  #composer { position:absolute; left:1134px; width:672px; bottom:64px; border-radius:18px; background:#10141f; border:2px solid var(--line); padding:18px; }
+  .msg { position:absolute; left:1134px; width:672px; border-radius:18px; padding:18px; background:var(--panel2); border:2px solid var(--line); }
+  .attach { display:flex; gap:18px; align-items:flex-start; }
+  .attach::before { content:""; position:absolute; inset:-16px; z-index:-1; border-radius:18px; background:var(--panel2); opacity:var(--bubble,0); }
+  .thumb { position:relative; flex:none; width:76px; height:150px; border-radius:12px; background:#f8f9fc; border:3px solid #0b0b0e; }
+  .thumb i { position:absolute; left:8px; height:9px; border-radius:3px; background:#d5d9e4; }
+  .code { font:500 15.5px/1.65 var(--mono); color:#c6cde0; white-space:nowrap; }
+  .code b { color:#fff; } .code .n { color:var(--lime); font-weight:700; } .code .d { color:var(--muted); }
+  .who { display:flex; align-items:center; gap:10px; font-size:18px; font-weight:700; color:var(--teal); margin-bottom:12px; }
+  .file { font:600 15px var(--mono); color:var(--muted); margin:12px 0 4px; }
+  .add { font:500 15.5px/1.7 var(--mono); background:rgba(176,250,40,.13); color:var(--lime); border-radius:6px; padding:2px 10px; white-space:nowrap; }
+
+  #packet { position:absolute; width:270px; padding:14px; border-radius:18px; background:#fff; color:var(--ink); display:flex; gap:14px; box-shadow:0 30px 60px rgba(0,0,0,.45), 0 0 0 4px var(--teal); }
+  #cursor { position:absolute; width:38px; height:46px; filter:drop-shadow(0 4px 6px rgba(0,0,0,.45)); }
+  #ring { position:absolute; width:90px; height:90px; margin:-45px; border-radius:50%; border:5px solid var(--lime); }
+
+  /* captions and mascot */
+  #caption { position:absolute; left:0; top:44px; width:1920px; display:flex; justify-content:center; }
+  #pill { display:flex; align-items:center; gap:22px; padding:14px 40px 14px 16px; border-radius:60px; background:#fff; color:var(--ink); font-size:44px; font-weight:800; letter-spacing:-.01em; box-shadow:0 20px 50px rgba(0,0,0,.4); }
+  #pill .num { width:68px; height:68px; border-radius:50%; background:var(--lime); display:flex; align-items:center; justify-content:center; }
+  #mascot { position:absolute; width:300px; height:450px; margin:-225px 0 0 -150px; }
+  #say { position:absolute; padding:16px 28px; border-radius:30px; background:var(--lime); color:var(--ink); font-size:32px; font-weight:800; white-space:nowrap; box-shadow:0 14px 34px rgba(0,0,0,.35); }
+  #say::after { content:""; position:absolute; left:34px; bottom:-16px; border:12px solid transparent; border-top:18px solid var(--lime); border-bottom:0; }
+  .confetti { position:absolute; width:16px; height:24px; border-radius:4px; }
+
+  /* end card */
+  #end { position:absolute; inset:0; background:radial-gradient(110% 90% at 50% 20%, #16398a 0%, #07194a 50%, #030c27 100%); }
+  .step { display:inline-block; margin:0 14px; padding:16px 46px; border-radius:50px; font-size:42px; font-weight:800; color:var(--ink); }
+
+  #controls { position:fixed; left:12px; right:12px; bottom:10px; display:flex; gap:10px; align-items:center; font:13px var(--sans); z-index:10; opacity:.9; }
+  #controls button { padding:5px 14px; border-radius:6px; border:0; cursor:pointer; }
+  #controls input { flex:1; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="blob" id="b1" style="width:620px;height:620px;background:#00dfc0"></div>
+  <div class="blob" id="b2" style="width:520px;height:520px;background:#b0fa28"></div>
+  <div id="dots"></div>
+
+  <!-- hook -->
+  <div id="hook" class="abs" style="inset:0">
+    <div class="headline" id="hookTitle" style="top:90px;font-size:80px">Describing UI to your agent?</div>
+    <div class="bubble you" id="h1" style="top:290px">Make that button pop ✨</div>
+    <div class="bubble bot" id="h2" style="top:450px">🤖 Which button? I found 7.</div>
+    <div class="bubble you" id="h3" style="top:610px"><span>The one under the email… no, <em style="color:var(--pick)">below</em> that 😩</span></div>
+  </div>
+
+  <!-- intro -->
+  <div id="intro" class="abs" style="inset:0">
+    <div class="headline" id="brand" style="top:610px;font-size:170px">Agent<em>See</em></div>
+    <div class="headline" id="tag" style="top:830px;font-size:52px;font-weight:600">Let your coding agent <em>see</em> your running app.</div>
+  </div>
+
+  <!-- product -->
+  <div id="camera">
+    <div id="win">
+      <div class="titlebar">
+        <i class="dot" style="left:20px;background:#ff5f57"></i><i class="dot" style="left:44px;background:#febc2e"></i><i class="dot" style="left:68px;background:#28c840"></i>
+        <span style="left:116px">AgentSee &nbsp;·&nbsp; 📱 emulator-5554 &nbsp;·&nbsp; ⟳ Recapture</span>
+        <span style="left:904px">Chat</span>
+      </div>
+      <div class="divider" style="left:880px"></div>
+    </div>
+
+    <div id="phone">
+      <div id="screen">
+        <div style="left:30px;top:16px;font-size:15px;font-weight:700">9:41</div>
+        <div style="left:24px;top:110px;font-size:34px;font-weight:800;letter-spacing:-.02em">Welcome back</div>
+        <div class="field" style="top:180px">Email</div>
+        <div class="field" style="top:252px">Password</div>
+        <div id="loginBtn"><div id="spin"></div><span id="btnText">Sign in</span></div>
+        <div style="left:0;width:336px;top:428px;text-align:center;font-size:17px;color:#6750a4;font-weight:600">Forgot password?</div>
+      </div>
+    </div>
+
+    <div class="head" style="left:680px;top:252px">Picks <span id="count">0</span></div>
+    <div class="placeholder" id="placeholder">Click a component on the screen<br>to pick it.</div>
+    <div id="card">
+      <div class="badge" style="left:18px;top:24px;box-shadow:none">1</div>
+      <div style="left:66px;top:16px;font:700 19px var(--mono)">Button#login_button</div>
+      <div style="left:66px;top:48px;font-size:16px;color:var(--muted)">Button · 984×140 · clickable</div>
+      <div id="note"></div>
+      <div id="chips" style="left:18px;top:158px;white-space:nowrap"><span class="chip">activity_login.xml:42</span><span class="chip">LoginActivity.kt:31</span></div>
+    </div>
+    <div id="sendBtn">Send to chat <kbd>↵</kbd></div>
+
+    <div id="composer">
+      <div id="empty" style="font-size:19px;color:var(--muted)">Ask your agent anything…</div>
+      <div id="pasted" class="attach">
+        <div class="thumb"><i style="top:24px;width:44px;background:#171b26"></i><i style="top:46px;width:54px"></i><i style="top:62px;width:54px"></i>
+          <i style="top:84px;width:54px;height:13px;background:#6750a4;outline:2.5px solid var(--pick);outline-offset:2px"></i>
+          <i class="badge" style="left:-4px;top:70px;width:18px;height:18px;font-size:11px;font-style:normal;background:var(--pick)">1</i></div>
+        <div class="code">
+          <div class="d">Android UI components picked with AgentSee</div>
+          <div><span class="n">[1]</span> <b>Button#login_button</b></div>
+          <div class="n">— Make it lime and show a spinner</div>
+          <div class="d">source: res/layout/activity_login.xml:42</div>
+          <div class="d">path: LinearLayout#root › login_button</div>
+          <div class="d">+ screen hierarchy around the pick</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="msg" id="reply" style="top:470px">
+      <div class="who">✦ Agent</div>
+      <div id="r1" style="font-size:20px">Found it — <b>[1]</b> is the <b>Sign in</b> button. On it!</div>
+      <div id="r2"><div class="file">activity_login.xml</div><div class="add">+ android:backgroundTint="@color/lime"</div></div>
+      <div id="r3"><div class="file">LoginActivity.kt</div><div class="add">+ binding.spinner.isVisible = true</div></div>
+    </div>
+
+    <div class="box" id="hover"></div>
+    <div id="tip"></div>
+    <div class="box" id="pickBox"><div class="badge abs" style="left:-17px;top:-17px">1</div></div>
+    <div id="ring"></div>
+    <div id="packet">
+      <div class="thumb" style="width:60px;height:112px"><i style="top:20px;width:36px;background:#171b26"></i><i style="top:40px;width:40px"></i><i style="top:62px;width:40px;height:12px;background:#6750a4;outline:2.5px solid var(--pick);outline-offset:2px"></i></div>
+      <div style="font-size:19px;font-weight:800;line-height:1.7">📸 Screenshot<br>🎯 Component<br>📝 Your note<br>📄 Source</div>
+    </div>
+    <svg id="cursor" viewBox="0 0 19 23"><path d="M1.5 1.5v17l4.4-4.1 2.9 7.1 3.4-1.4-2.9-6.900h6.2z" fill="#fff" stroke="#081a45" stroke-width="1.6" stroke-linejoin="round"/></svg>
+  </div>
+
+  <div id="end">
+    <div class="headline" id="endBrand" style="top:520px;font-size:150px">Agent<em>See</em></div>
+    <div class="headline" style="top:745px;font-size:0">
+      <span class="step" id="s1" style="background:#fff">Pick.</span><span class="step" id="s2" style="background:var(--teal)">Note.</span><span class="step" id="s3" style="background:var(--lime)">Send.</span>
+    </div>
+    <div class="headline" id="endSub" style="top:910px;font-size:36px;font-weight:600;color:#b9c6ee">For Cursor · Android devices &amp; emulators · iOS Simulator</div>
+  </div>
+
+  <div id="caption"><div id="pill"><div class="num" id="num">1</div><span id="capText"></span></div></div>
+
+  <svg id="mascot" viewBox="340 215 570 855" overflow="visible">
+    <rect x="348" y="226" width="549" height="826" rx="150" fill="#04163c" stroke="#fff" stroke-opacity=".22" stroke-width="8"/>
+    <rect x="386" y="269" width="472" height="744" rx="108" fill="#00dfc0"/>
+    <rect x="406" y="354" width="432" height="533" rx="56" fill="#04163c"/>
+    <circle cx="623" cy="948" r="40" fill="#04163c"/>
+    <g id="eye">
+      <circle cx="625" cy="616" r="180" fill="#b0fa28"/>
+      <g id="pupil"><circle cx="625" cy="605" r="108" fill="#04163c"/><circle cx="666" cy="602" r="37" fill="#fff"/></g>
+      <g id="lid">
+        <path d="M410 612 L832 528 L830 400 L410 400 Z" fill="#04163c"/>
+        <path d="M421 595 C455 535 580 452 700 452 C762 452 808 480 823 515 Z" fill="#b0fa28"/>
+      </g>
+    </g>
+    <path id="happy" d="M495 640 Q625 500 755 640" fill="none" stroke="#b0fa28" stroke-width="52" stroke-linecap="round"/>
+  </svg>
+  <div id="say"></div>
+  <div id="confetti"></div>
+</div>
+
+<div id="controls"><button id="play">Pause</button><input id="seek" type="range" min="0" max="30" step="0.01" value="0"><span id="clock"></span></div>
+
+<script>
+// Everything on screen is a pure function of time, so the preview and the rendered video match exactly.
+const DURATION = 30;
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const lerp = (a, b, k) => a + (b - a) * k;
+const inOut = (k) => (k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+const out = (k) => 1 - Math.pow(1 - k, 3);
+const back = (k) => 1 + 2.7 * Math.pow(k - 1, 3) + 1.7 * Math.pow(k - 1, 2);
+const pop = (t, at, d = .45) => back(prog(t, at, at + d));
+/** Interpolate keyframes [time, ...values], easing between neighbours. */
+function track(t, keys) {
+  if (t <= keys[0][0]) return keys[0].slice(1);
+  for (let i = 1; i < keys.length; i++) {
+    const a = keys[i - 1], b = keys[i];
+    if (t <= b[0]) { const k = inOut(prog(t, a[0], b[0])); return a.slice(1).map((v, j) => lerp(v, b[j + 1], k)); }
+  }
+  return keys[keys.length - 1].slice(1);
+}
+function css(id, o) {
+  const el = $(id);
+  for (const k in o) el.style[k] = o[k];
+}
+function show(id, opacity, transform = 'none') {
+  css(id, { opacity, transform, visibility: opacity > .001 ? 'visible' : 'hidden' });
+}
+function box(id, [x, y, w, h]) {
+  css(id, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+}
+
+const BTN = [301, 614, 288, 62];
+const NOTE = 'Make it lime and show a spinner';
+const CLICKS = [[12.0, 445, 645], [15.7, 850, 400], [21.1, 885, 987]];
+
+// zoom: [time, focusX, focusY, scale]
+const CAMERA = [[8, 960, 600, 1], [9.4, 960, 600, 1], [10.6, 690, 610, 1.4], [14.4, 690, 610, 1.4],
+  [15.6, 885, 440, 1.9], [19.4, 885, 440, 1.9], [20.5, 960, 600, 1]];
+const CURSOR = [[8.6, 1000, 1100], [9.8, 470, 405], [10.4, 470, 405], [10.9, 480, 480], [11.3, 480, 480], [11.8, 445, 645],
+  [14.6, 470, 660], [15.6, 850, 400], [16.1, 850, 400], [16.8, 1060, 540], [19.8, 1060, 540], [21.0, 885, 987], [21.6, 885, 987], [22.6, 1300, 1000], [23, 1860, 1090]];
+// mascot: [time, x, y, scale]
+const MASCOT = [[0, 190, 1320, .55], [3.5, 190, 1320, .55], [4.1, 190, 900, .55], [5.0, 190, 900, .55], [5.8, 960, 370, .95],
+  [7.8, 960, 370, .95], [8.7, 112, 920, .42], [26.3, 112, 920, .42], [27.2, 960, 300, .82], [30, 960, 300, .82]];
+const SAY = [[3.9, 5.0, 'I got this! 👀'], [10.0, 11.8, 'Just point at it!'], [12.4, 14.7, 'Source found too!'],
+  [16.2, 19.4, 'Tell it what you want'], [21.3, 23.0, 'Delivering…'], [25.2, 26.4, 'Nailed it! 🎉']];
+const CAPTIONS = [[8.4, 14.8, '1', 'Pick the component'], [14.9, 19.7, '2', 'Add a note'], [19.8, 26.4, '3', 'Send it to your agent']];
+
+const confetti = Array.from({ length: 70 }, (_, i) => {
+  const el = $('confetti').appendChild(document.createElement('i'));
+  el.className = 'confetti';
+  el.style.background = ['#b0fa28', '#00dfc0', '#fff', '#e5484d', '#59a8ff'][i % 5];
+  const r = (n) => { const v = Math.sin((i + 1) * n) * 43758.5453; return v - Math.floor(v); };
+  return { el, vx: (r(12.9) - .5) * 1100, vy: -(420 + r(78.2) * 760), spin: (r(3.7) - .5) * 900 };
+});
+
+function render(t) {
+  // background
+  css('b1', { left: -150 + Math.sin(t * .35) * 90 + 'px', top: 560 + Math.cos(t * .3) * 70 + 'px' });
+  css('b2', { left: 1480 + Math.cos(t * .28) * 90 + 'px', top: -180 + Math.sin(t * .4) * 60 + 'px' });
+
+  // 0–5s: the problem
+  const hookOut = prog(t, 4.6, 5.1);
+  show('hook', 1 - hookOut, `translateY(${-80 * out(hookOut)}px)`);
+  show('hookTitle', prog(t, 0, .4), `translateY(${(1 - out(prog(t, 0, .6))) * 40}px)`);
+  [['h1', .7], ['h2', 1.8], ['h3', 2.9]].forEach(([id, at]) => show(id, prog(t, at, at + .15), `scale(${pop(t, at)})`));
+
+  // 5–8.5s: the name
+  const introOut = prog(t, 7.8, 8.3);
+  show('intro', t < 5 ? 0 : 1 - introOut, `scale(${1 + introOut * .08})`);
+  show('brand', prog(t, 5.5, 5.8), `scale(${pop(t, 5.5, .6)})`);
+  show('tag', prog(t, 6.2, 6.7), `translateY(${(1 - out(prog(t, 6.2, 6.9))) * 40}px)`);
+
+  // 8–26s: the product
+  const [fx, fy, s] = track(t, CAMERA);
+  const rise = out(prog(t, 8.0, 8.9));
+  show('camera', t < 8 ? 0 : prog(t, 8, 8.4), `translate(960px,${600 + (1 - rise) * 500}px) scale(${s}) translate(${-fx}px,${-fy}px)`);
+
+  const [cx, cy] = track(t, CURSOR);
+  const pressed = CLICKS.some(([at]) => t > at - .08 && t < at + .12);
+  css('cursor', { left: cx - 3 + 'px', top: cy - 3 + 'px', transform: `scale(${pressed ? .8 : 1})`, transformOrigin: '0 0' });
+  const click = CLICKS.find(([at]) => t >= at && t < at + .5);
+  if (click) { const k = prog(t, click[0], click[0] + .5); css('ring', { left: click[1] + 'px', top: click[2] + 'px' }); show('ring', 1 - k, `scale(${.25 + out(k)})`); }
+  else show('ring', 0);
+
+  // hover highlight follows what the cursor is over
+  const hov = t > 9.7 && t < 10.55 ? [[301, 378, 288, 48], 'TextView "Welcome back"']
+    : t >= 10.55 && t < 11.5 ? [[301, 454, 288, 58], 'EditText#email_input']
+    : t >= 11.5 && t < 12.0 ? [BTN, 'Button#login_button'] : null;
+  if (hov) { box('hover', hov[0]); css('tip', { left: cx + 24 + 'px', top: cy + 30 + 'px' }); $('tip').textContent = hov[1]; }
+  show('hover', hov ? 1 : 0);
+  show('tip', hov ? 1 : 0);
+
+  const picked = t >= 12.0 && t < 21.3;
+  box('pickBox', BTN);
+  show('pickBox', picked ? 1 : 0, `scale(${lerp(1.22, 1, pop(t, 12.0))})`);
+  $('count').textContent = picked ? 1 : 0;
+  show('placeholder', picked ? 0 : 1);
+  show('card', picked ? prog(t, 12.1, 12.35) : 0, `translateX(${(1 - pop(t, 12.1, .55)) * 90}px)`);
+  show('chips', prog(t, 12.9, 13.2), `scale(${lerp(.85, 1, pop(t, 12.9))})`);
+
+  const typed = Math.round(NOTE.length * prog(t, 16.1, 18.7));
+  const focused = t >= 15.7 && t < 20.9;
+  $('note').innerHTML = (typed ? NOTE.slice(0, typed) : '<span style="color:var(--muted)">Add a note (optional)</span>') +
+    (focused && Math.floor(t * 2.5) % 2 === 0 || (t > 16.1 && t < 18.7) ? '<span class="caret"></span>' : '');
+  css('note', { borderColor: focused ? 'var(--teal)' : 'var(--line)', boxShadow: focused ? '0 0 0 4px rgba(0,223,192,.25)' : 'none' });
+
+  const pulse = picked && t > 19.8 ? 1 + Math.sin((t - 19.8) * 9) * .025 : 1;
+  css('sendBtn', { opacity: picked ? 1 : .45, transform: `scale(${t >= 21.05 && t < 21.25 ? .94 : pulse})`, boxShadow: picked && t > 19.8 ? '0 0 34px rgba(0,223,192,.6)' : 'none' });
+
+  // the pick flies into the chat
+  const fly = prog(t, 21.2, 22.2);
+  const k = inOut(fly);
+  css('packet', { left: lerp(750, 1250, k) + 'px', top: lerp(800, 860, k) - Math.sin(k * Math.PI) * 420 + 'px' });
+  show('packet', fly > 0 && fly < 1 ? 1 : 0, `rotate(${Math.sin(k * Math.PI * 2) * 10}deg) scale(${lerp(.7, 1.1, Math.sin(k * Math.PI))})`);
+
+  // pasted into the composer, then sent up into the conversation
+  const sent = inOut(prog(t, 23.0, 23.5));
+  const pasted = t >= 22.2;
+  show('empty', pasted && sent < .5 ? 0 : 1);
+  css('empty', { display: pasted && sent < .5 ? 'none' : 'block' });
+  const attach = $('pasted');
+  attach.style.display = pasted ? 'flex' : 'none';
+  const composer = $('composer');
+  if (pasted && sent > 0) {
+    // the same block moves up to become the sent message
+    attach.style.position = 'absolute';
+    attach.style.left = '18px';
+    const h = lerp(190, 64, sent);
+    composer.style.height = h + 'px';
+    attach.style.top = lerp(18, 262 - (1080 - 64 - h), sent) + 'px'; // ends at y=262 whatever the composer's height
+  } else {
+    attach.style.position = 'static';
+    attach.style.top = '0px';
+    composer.style.height = pasted ? '190px' : '64px';
+  }
+  const bump = t >= 22.2 && t < 22.7 ? Math.sin(prog(t, 22.2, 22.7) * Math.PI) * .03 : 0;
+  attach.style.setProperty('--bubble', sent);
+  attach.style.zIndex = 0;
+  composer.style.transform = `scale(${1 + bump})`;
+  composer.style.borderColor = pasted && t < 23.2 ? 'var(--teal)' : 'var(--line)';
+
+  show('reply', prog(t, 23.5, 23.75), `translateY(${(1 - pop(t, 23.5)) * 40}px)`);
+  show('r1', prog(t, 23.6, 23.9));
+  show('r2', prog(t, 24.1, 24.35), `translateX(${(1 - out(prog(t, 24.1, 24.5))) * 40}px)`);
+  show('r3', prog(t, 24.55, 24.8), `translateX(${(1 - out(prog(t, 24.55, 24.95))) * 40}px)`);
+
+  // the running app updates
+  const done = t >= 25.1;
+  css('loginBtn', { background: done ? 'var(--lime)' : '#6750a4', color: done ? 'var(--ink)' : '#fff',
+    transform: `scale(${done ? 1 + Math.sin(prog(t, 25.1, 25.6) * Math.PI) * .12 : 1})`, boxShadow: done ? '0 0 40px rgba(176,250,40,.8)' : 'none' });
+  $('spin').style.display = done ? 'block' : 'none';
+  $('spin').style.transform = `rotate(${t * 480}deg)`;
+  $('btnText').textContent = done ? 'Signing in…' : 'Sign in';
+
+  // end card
+  const wipe = inOut(prog(t, 26.5, 27.2));
+  css('end', { clipPath: `circle(${wipe * 2100}px at 112px 920px)`, visibility: wipe > 0 ? 'visible' : 'hidden' });
+  show('endBrand', prog(t, 27.1, 27.4), `scale(${pop(t, 27.1, .6)})`);
+  [['s1', 27.6], ['s2', 27.95], ['s3', 28.3]].forEach(([id, at]) => css(id, { opacity: prog(t, at, at + .15), transform: `scale(${pop(t, at)})`, display: 'inline-block' }));
+  show('endSub', prog(t, 28.8, 29.3));
+
+  // caption pill
+  const cap = CAPTIONS.find(([a, b]) => t >= a && t < b);
+  if (cap) {
+    $('num').textContent = cap[2];
+    $('capText').textContent = cap[3];
+    show('caption', Math.min(prog(t, cap[0], cap[0] + .15), 1 - prog(t, cap[1] - .15, cap[1])));
+    $('pill').style.transform = `translateY(${(1 - pop(t, cap[0], .5)) * -90}px)`;
+  } else show('caption', 0);
+
+  // mascot: hops while travelling, bobs while idle, watches the cursor
+  const [mx, my, ms] = track(t, MASCOT);
+  const hop = [[5.0, 5.8], [7.8, 8.7], [26.3, 27.2]].reduce((h, [a, b]) => (t > a && t < b ? Math.sin(prog(t, a, b) * Math.PI) * 190 : h), 0);
+  const cheer = t >= 25.1 && t < 26.3 ? Math.abs(Math.sin((t - 25.1) * 7)) * 90 : 0;
+  const bob = Math.sin(t * 3.2) * 9;
+  const squash = Math.sin(t * 3.2 + 1.2) * .015;
+  const tilt = hop ? Math.sin(t * 9) * 9 : Math.sin(t * 1.6) * 3;
+  css('mascot', { left: mx + 'px', top: my - hop - cheer + bob + 'px', transform: `rotate(${tilt}deg) scale(${ms * (1 - squash)},${ms * (1 + squash)})` });
+  const inProduct = t > 9 && t < 25;
+  const lookX = inProduct ? clamp((track(t, CURSOR)[0] - 300) / 900, -1, 1) * 34 : Math.sin(t * 1.7) * 26;
+  const lookY = inProduct ? -14 + Math.sin(t) * 8 : Math.sin(t * 2.3) * 12;
+  $('pupil').setAttribute('transform', `translate(${lookX},${lookY})`);
+  const blink = [2.0, 4.4, 6.6, 9.3, 13.4, 17.5, 20.6, 24.0, 28.9].some((b) => t > b && t < b + .16);
+  const happy = (t >= 25.1 && t < 26.4) || (t >= 28.3 && t < 28.8);
+  $('eye').setAttribute('transform', blink ? 'translate(0,616) scale(1,.1) translate(0,-616)' : '');
+  $('eye').style.display = happy ? 'none' : '';
+  $('happy').style.display = happy ? '' : 'none';
+
+  const say = SAY.find(([a, b]) => t >= a && t < b);
+  if (say) {
+    $('say').textContent = say[2];
+    css('say', { left: mx - 40 + 'px', top: my - 450 * ms / 2 - 100 - cheer + bob + 'px', transformOrigin: '40px 100%' });
+    show('say', 1 - prog(t, say[1] - .15, say[1]), `scale(${pop(t, say[0], .4)})`);
+  } else show('say', 0);
+
+  // confetti from the phone when the app updates, and again on the end card
+  const burst = t >= 28.3 ? [28.3, 960, 760] : t >= 25.1 && t < 26.6 ? [25.1, 445, 645] : null;
+  const dt = burst ? t - burst[0] : 0;
+  for (const c of confetti) {
+    c.el.style.display = burst && dt < 2 ? 'block' : 'none';
+    if (!burst) continue;
+    c.el.style.left = burst[1] + c.vx * dt + 'px';
+    c.el.style.top = burst[2] + c.vy * dt + 900 * dt * dt + 'px';
+    c.el.style.transform = `rotate(${c.spin * dt}deg) rotateX(${c.spin * dt * 1.7}deg)`;
+    c.el.style.opacity = 1 - prog(dt, 1.2, 2);
+  }
+}
+
+// ---- preview player (the renderer opens the page with ?render and calls render() itself) ----
+const rendering = new URLSearchParams(location.search).has('render');
+function fit() {
+  const s = rendering ? 1 : Math.min(innerWidth / 1920, innerHeight / 1080);
+  css('stage', { transform: `scale(${s})`, left: rendering ? '0px' : (innerWidth - 1920 * s) / 2 + 'px', top: rendering ? '0px' : (innerHeight - 1080 * s) / 2 + 'px' });
+}
+addEventListener('resize', fit);
+fit();
+if (rendering) {
+  $('controls').remove();
+  render(0);
+} else {
+  let t = 0, playing = true, last = null;
+  const draw = () => { render(t); $('seek').value = t; $('clock').textContent = t.toFixed(1) + 's'; };
+  const toggle = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; };
+  $('play').onclick = toggle;
+  $('seek').oninput = (e) => { t = +e.target.value; if (playing) toggle(); draw(); };
+  addEventListener('keydown', (e) => { if (e.code === 'Space') { e.preventDefault(); toggle(); } });
+  requestAnimationFrame(function tick(now) {
+    if (playing && last !== null) { t = (t + (now - last) / 1000) % DURATION; draw(); }
+    last = now;
+    requestAnimationFrame(tick);
+  });
+  draw();
+}
+</script>
+</body>
+</html>
