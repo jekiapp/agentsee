@@ -157,6 +157,8 @@ export const cases = [
   { id: 'compose', title: 'Compose · Dark dashboard', screen: 'compose', devices: emulators, selected: 'emulator-5558', picks: [['balance_card', ''], ['action_transfer', 'hide for new users']] },
   { id: 'ios', title: 'iOS · SwiftUI account (Device Hub)', screen: 'ios', devices: emulators, selected: 'ios:FDE04B9F',
     picks: [['promotions_toggle', 'should default to off'], ['profile_card', '']] },
+  { id: 'ios-area', title: 'iOS · Drag-selected card', screen: 'ios', devices: emulators, selected: 'ios:FDE04B9F',
+    drags: [[[30, 790, 1050, 1170], 'group these under one header']] },
   { id: 'ios-no-window', title: 'State · iOS: Device Hub not showing it', devices: emulators, selected: 'ios:FDE04B9F',
     empty: ['Show iPhone 17 in Device Hub', 'AgentSee reads the iOS screen from the window that shows it. Open Device Hub (Xcode › Open Developer Tool) and show <b>iPhone 17</b> in a window, then press Recapture.'],
     status: ['No Device Hub window is showing iPhone 17.', 'error'] },

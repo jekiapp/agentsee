@@ -2,6 +2,8 @@
 
 **Let your coding agent see your running app.**
 
+[Source code](https://github.com/jekiapp/agentsee) · [Report an issue](https://github.com/jekiapp/agentsee/issues)
+
 Press a shortcut in Cursor, click the components you mean on your running Android or iOS app, and send them to the chat. The agent gets:
 
 - the screenshot, with each pick boxed in red and numbered, and
@@ -14,7 +16,7 @@ It works with Android Views and Jetpack Compose through `adb`, and with iOS Simu
 1. Run your app on an Android emulator, a USB-debugging device, or an iOS Simulator. For iOS, keep the simulator showing in a Device Hub window (Xcode 26; Simulator.app in older Xcode).
 2. Press **⌃⌥⌘A** (or run **AgentSee: Pick Components to Chat**).
 3. Pick the device in the dropdown. Emulators are listed by AVD name, booted simulators under **iOS Simulators**, and the last one you used is preselected.
-4. Click components to pick them; click a pick again to remove it. Type an optional note for each pick.
+4. Click components to pick them; click a pick again to remove it. **Drag** to select an area instead, for things with no element of their own, such as a SwiftUI card: the chat text lists what's inside it. Type an optional note for each pick.
 5. Press **Enter** (or **Send to chat**). The tab closes, and the image and text land in the chat input, ready for your request. **Esc** cancels.
 
 **Recapture** takes a fresh screenshot and hierarchy (and clears the picks). Click a source location under a pick to open it.
@@ -37,7 +39,7 @@ Files are saved under `$TMPDIR/agentsee/`, which the OS cleans up.
    - **Compose** → `Modifier.testTag("login_button")`. Compose only reports a tag as a resource id when `testTagsAsResourceId = true` is set, e.g. `Modifier.semantics { testTagsAsResourceId = true }` on your root.
    - **No id** → the visible text, through `res/values*/strings*.xml` to `@string/…` and `R.string.…` usages, or as a hard-coded string literal.
 4. **iOS Simulator**: `xcrun simctl io <udid> screenshot` takes the screenshot, and a small bundled helper (`agentsee-ax`, built from `native/axdump.swift`) reads the app's accessibility tree from the Device Hub window that shows the simulator. Frames are scaled from the window to screenshot pixels. Classes are accessibility roles (`Button`, `Text`, `Switch`…), and `#name` is the accessibility identifier. Sources: `.accessibilityIdentifier("x")`, Flutter `Semantics(identifier: 'x')` or `Key('x')`, then the label's text through `Localizable.strings` / `.arb` or as a literal in `.swift`, `.m` and `.dart` files.
-5. The hierarchy in the chat text is trimmed: the ancestors of each pick, its siblings and its children. Long lists keep the rows nearest the pick and collapse the rest.
+5. The hierarchy in the chat text is trimmed: the ancestors of each pick, its siblings and its children. Elements with no id or text are left out, and long lists keep only the rows nearest the pick.
 
 ## Settings
 
@@ -74,6 +76,7 @@ npm run preview    # builds dev/out/: the real panel playing mock cases
 
 - **Views · Login**, **3 picks with notes**, **Long settings list**: classic Views with resource ids.
 - **Compose · Dark dashboard**: ids are Compose `testTag`s.
+- **iOS · Drag-selected card**: an area pick over a container.
 - **iOS · SwiftUI account**: an accessibility-tree screen with identifiers and switches, run through the real `axToHierarchy`.
 - **States**: iOS Device Hub not showing the simulator, first capture (loading skeleton), recapturing, looking for devices, no device, unauthorized device, adb not found, capture failed.
 

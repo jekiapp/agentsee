@@ -1,9 +1,17 @@
 {
   "name": "agentsee",
   "displayName": "AgentSee",
-  "description": "Let your coding agent see your running Android or iOS Simulator app: pick UI components on the screen and send them, numbered and boxed in red, with their hierarchy and source locations, to Cursor's chat.",
+  "description": "Pick components or areas on a running Android or iOS app and send numbered screenshots, hierarchy, and source locations to Cursor chat.",
   "version": "0.2.0",
   "publisher": "jekiapp",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jekiapp/agentsee.git"
+  },
+  "homepage": "https://github.com/jekiapp/agentsee#readme",
+  "bugs": {
+    "url": "https://github.com/jekiapp/agentsee/issues"
+  },
   "license": "MIT",
   "engines": {
     "vscode": "^1.90.0"

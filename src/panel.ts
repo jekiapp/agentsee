@@ -9,9 +9,13 @@ export type FromWebview =
   | { type: 'device'; serial: string }
   | { type: 'recapture' }
   | { type: 'resolve'; id: number }
+  | { type: 'resolveArea'; key: number; region: Region }
   | { type: 'openSource'; file: string; line: number }
-  | { type: 'send'; dataUrl: string; picks: { id: number; note: string }[] }
+  | { type: 'send'; dataUrl: string; picks: ({ id: number; note: string } | { region: Region; note: string })[] }
   | { type: 'cancel' };
+
+/** A dragged area in screenshot pixels: [x1, y1, x2, y2]. */
+export type Region = [number, number, number, number];
 
 export interface DeviceOption {
   serial: string;
@@ -102,6 +106,11 @@ export class PickerPanel {
     this.post({ type: 'sources', id, sources: sources.map((s) => ({ file: s.file, line: s.line, kind: s.kind })) });
   }
 
+  /** What a dragged area contains. */
+  areaInfo(key: number, labels: string[], sources: SourceRef[]) {
+    this.post({ type: 'area', key, labels, sources: sources.map((s) => ({ file: s.file, line: s.line, kind: s.kind })) });
+  }
+
   dispose() {
     if (!this.disposed) this.panel.dispose();
   }
@@ -179,6 +188,7 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
   #overlay { position: absolute; inset: 0; cursor: crosshair; }
   .box { position: absolute; pointer-events: none; border-radius: 3px; }
   #hover { border: 1.5px dashed var(--hover); background: rgba(59,142,234,.12); }
+  #drag { border: 2px dashed var(--pick); background: var(--pick-soft); }
   .pick { border: 2px solid var(--pick); background: var(--pick-soft); transition: box-shadow .12s; }
   .pick.hl { box-shadow: 0 0 0 4px rgba(229,72,77,.35); background: rgba(229,72,77,.2); }
   .badge { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--pick); color: #fff; font-size: 11px; font-weight: 700; flex: none; box-shadow: 0 0 0 2px #fff; }
@@ -273,7 +283,7 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
     <div class="frame" id="stage" hidden>
       <div class="screen">
         <img id="shot" alt="Device screenshot">
-        <div id="overlay"><div id="hover" class="box" hidden></div><div id="picks"></div><div id="tip" hidden></div></div>
+        <div id="overlay"><div id="hover" class="box" hidden></div><div id="drag" class="box" hidden></div><div id="picks"></div><div id="tip" hidden></div></div>
       </div>
       <div class="dimmer" id="busy" hidden><div class="spinner"></div></div>
     </div>
@@ -294,7 +304,9 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
   const ICON_X = ${JSON.stringify(ICON.x)};
   const ICON_POINTER = ${JSON.stringify(ICON.pointer)};
   let nodes = [];
-  let picks = []; // { id, note, sources }
+  let picks = []; // { id, note, sources } or, for a dragged area, { key, region, labels, note, sources }
+  let nextKey = 0;
+  const boundsOf = (p) => p.region || nodes[p.id].b;
   let hasScreen = false;
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -337,6 +349,7 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
   function showLoading(title, detail) {
     hasScreen = false;
     picks = [];
+    endDrag();
     renderPicks();
     $('stage').hidden = true;
     $('empty').hidden = true;
@@ -381,6 +394,14 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
     $('picks').children[i]?.classList.toggle('hl', on);
     $('list').querySelector('.card[data-i="' + i + '"]')?.classList.toggle('hl', on);
   }
+  function titles(p) {
+    if (!p.region) {
+      const n = nodes[p.id];
+      return { name: n.label, sub: [n.cls, size(n.b), n.flags].filter(Boolean).join(' · '), hint: n.label };
+    }
+    const count = !p.labels ? '…' : p.labels.length === 1 ? '1 element' : p.labels.length + ' elements';
+    return { name: 'Selected area', sub: size(p.region) + ' · ' + count, hint: (p.labels || []).join('\\n') };
+  }
   function renderPicks(focusIndex) {
     $('picks').innerHTML = '';
     picks.forEach((p, i) => {
@@ -388,16 +409,16 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
       box.className = 'box pick';
       box.innerHTML = '<span class="badge">' + (i + 1) + '</span>';
       $('picks').appendChild(box);
-      place(box, nodes[p.id].b);
+      place(box, boundsOf(p));
     });
     if (!picks.length) {
-      $('list').innerHTML = '<div class="placeholder">' + ICON_POINTER + 'Click a component on the screen to pick it.<br>Click it again to remove it.</div>';
+      $('list').innerHTML = '<div class="placeholder">' + ICON_POINTER + 'Click a component on the screen to pick it,<br>or drag to select an area.</div>';
     } else {
       $('list').innerHTML = picks.map((p, i) => {
-        const n = nodes[p.id];
+        const t = titles(p);
         return '<div class="card" data-i="' + i + '"><div class="row"><span class="badge">' + (i + 1) + '</span>' +
-          '<div class="titles"><div class="name" title="' + esc(n.label) + '">' + esc(n.label) + '</div>' +
-          '<div class="sub">' + esc([n.cls, size(n.b), n.flags].filter(Boolean).join(' · ')) + '</div></div>' +
+          '<div class="titles"><div class="name" title="' + esc(t.hint) + '">' + esc(t.name) + '</div>' +
+          '<div class="sub" title="' + esc(t.hint) + '">' + esc(t.sub) + '</div></div>' +
           '<button class="x" title="Remove">' + ICON_X + '</button></div>' +
           '<input class="note" placeholder="Add a note (optional)" value="' + esc(p.note) + '">' +
           '<div class="src">' + srcHtml(p) + '</div></div>';
@@ -422,9 +443,9 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
     $('send').disabled = picks.length === 0;
     $('sendLabel').textContent = picks.length > 1 ? 'Send ' + picks.length + ' picks to chat' : 'Send to chat';
   }
-  function addPick(id) {
-    picks.push({ id, note: '', sources: undefined });
-    vscode.postMessage({ type: 'resolve', id });
+  function addPick(pick) {
+    picks.push({ ...pick, note: '', sources: undefined });
+    vscode.postMessage(pick.region ? { type: 'resolveArea', key: pick.key, region: pick.region } : { type: 'resolve', id: pick.id });
     renderPicks(picks.length - 1);
     $('list').lastElementChild?.scrollIntoView({ block: 'nearest' });
   }
@@ -433,7 +454,44 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
     renderPicks();
   }
 
+  // ---- dragging an area ----
+  const DRAG_PX = 5; // movement before a press counts as a drag rather than a click
+  let drag = null; // { x, y, from: [device x, y], region }
+  let dragged = false; // swallow the click that follows a drag
+  function endDrag() {
+    drag = null;
+    $('drag').hidden = true;
+  }
+  $('overlay').addEventListener('mousedown', (ev) => {
+    dragged = false;
+    if (ev.button !== 0) return;
+    ev.preventDefault(); // no image drag or text selection
+    drag = { x: ev.clientX, y: ev.clientY, from: toDevice(ev), region: null };
+  });
+  window.addEventListener('mousemove', (ev) => {
+    if (!drag) return;
+    if (!drag.region && Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < DRAG_PX) return;
+    const img = $('shot');
+    const to = toDevice(ev);
+    const x = (v) => Math.round(Math.min(Math.max(v, 0), img.naturalWidth));
+    const y = (v) => Math.round(Math.min(Math.max(v, 0), img.naturalHeight));
+    drag.region = [x(Math.min(drag.from[0], to[0])), y(Math.min(drag.from[1], to[1])), x(Math.max(drag.from[0], to[0])), y(Math.max(drag.from[1], to[1]))];
+    $('hover').hidden = true;
+    $('tip').hidden = true;
+    place($('drag'), drag.region);
+  });
+  window.addEventListener('mouseup', () => {
+    if (!drag) return;
+    const r = drag.region;
+    endDrag();
+    if (!r) return; // a plain click
+    dragged = true;
+    // A sliver is a slipped click, not an area.
+    if ((r[2] - r[0]) * scale() >= DRAG_PX && (r[3] - r[1]) * scale() >= DRAG_PX) addPick({ key: ++nextKey, region: r });
+  });
+
   $('overlay').addEventListener('mousemove', (ev) => {
+    if (drag?.region) return;
     const n = hit(...toDevice(ev));
     if (!n) { $('hover').hidden = true; $('tip').hidden = true; return; }
     place($('hover'), n.b);
@@ -448,10 +506,11 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
   });
   $('overlay').addEventListener('mouseleave', () => { $('hover').hidden = true; $('tip').hidden = true; });
   $('overlay').addEventListener('click', (ev) => {
+    if (dragged) { dragged = false; return; }
     const n = hit(...toDevice(ev));
     if (!n) return;
     const i = picks.findIndex((p) => p.id === n.id);
-    if (i === -1) addPick(n.id); else removePick(i);
+    if (i === -1) addPick({ id: n.id }); else removePick(i);
   });
   window.addEventListener('resize', () => { if (hasScreen) renderPicks(); });
 
@@ -467,14 +526,14 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
     const r = Math.max(14, Math.round(w / 45));
     ctx.lineJoin = 'round';
     picks.forEach((p) => {
-      const b = nodes[p.id].b;
+      const b = boundsOf(p);
       ctx.strokeStyle = '#e5484d';
       ctx.lineWidth = line;
       ctx.strokeRect(b[0] + line / 2, b[1] + line / 2, b[2] - b[0] - line, b[3] - b[1] - line);
     });
     // Badges last so they sit on top of every box.
     picks.forEach((p, i) => {
-      const b = nodes[p.id].b;
+      const b = boundsOf(p);
       const cx = Math.min(Math.max(b[0], r), w - r), cy = Math.min(Math.max(b[1], r), h - r);
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -494,7 +553,7 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
 
   function send() {
     if (!picks.length || !hasScreen) return;
-    vscode.postMessage({ type: 'send', dataUrl: annotated(), picks: picks.map((p) => ({ id: p.id, note: p.note })) });
+    vscode.postMessage({ type: 'send', dataUrl: annotated(), picks: picks.map((p) => (p.region ? { region: p.region, note: p.note } : { id: p.id, note: p.note })) });
   }
   $('send').addEventListener('click', send);
   $('cancel').addEventListener('click', () => vscode.postMessage({ type: 'cancel' }));
@@ -509,7 +568,11 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
     // Enter sends from anywhere, including a note field or a focused button. Not from the device dropdown.
     if (ev.target instanceof HTMLSelectElement || ev.isComposing) return;
     if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); send(); }
-    else if (ev.key === 'Escape') { ev.preventDefault(); vscode.postMessage({ type: 'cancel' }); }
+    else if (ev.key === 'Escape') {
+      ev.preventDefault();
+      // Esc during a drag only drops the drag.
+      if (drag) { dragged = true; endDrag(); } else vscode.postMessage({ type: 'cancel' });
+    }
   });
 
   window.addEventListener('message', (ev) => {
@@ -574,13 +637,20 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
         renderPicks();
       };
       img.src = m.image;
-    } else if (m.type === 'sources') {
-      // Update only the source lines, so a note being typed isn't disturbed.
+    } else if (m.type === 'sources' || m.type === 'area') {
+      // Update only these lines of the card, so a note being typed isn't disturbed.
       picks.forEach((p, i) => {
-        if (p.id !== m.id) return;
+        if (m.type === 'area' ? p.key !== m.key : p.region || p.id !== m.id) return;
         p.sources = m.sources;
+        if (m.type === 'area') p.labels = m.labels;
         const card = $('list').querySelector('.card[data-i="' + i + '"]');
-        if (card) { card.querySelector('.src').innerHTML = srcHtml(p); bindLinks(card); }
+        if (!card) return;
+        const t = titles(p);
+        card.querySelector('.sub').textContent = t.sub;
+        card.querySelector('.sub').title = t.hint;
+        card.querySelector('.name').title = t.hint;
+        card.querySelector('.src').innerHTML = srcHtml(p);
+        bindLinks(card);
       });
     }
   });

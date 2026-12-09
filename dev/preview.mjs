@@ -87,6 +87,8 @@ for (const [key, s] of Object.entries(screens)) {
     platform: s.platform ?? 'android',
     nodes: panelNodes(h.nodes),
     sources: Object.fromEntries(h.nodes.map((n, i) => [n.id, mockSources(s, n, i)])),
+    // Which nodes have an id or text, for answering a dragged area.
+    named: h.nodes.filter((n) => n.resourceId || n.text || n.contentDesc).map((n) => n.id),
     // "name" or "name#k" (k-th match, 0-based) -> node id
     ids: h.nodes.reduce((m, n) => {
       if (!n.resourceId) return m;
@@ -224,6 +226,18 @@ function play() {
   const LOAD_MS = 1100;
   setTimeout(() => showScreen(screen), LOAD_MS);
   if (kase.busy) post({ type: 'status', text: kase.busy, kind: 'busy' }, LOAD_MS + 300);
+  if (kase.drags) setTimeout(() => {
+    // Drag over the overlay with the same mouse events a user's drag makes.
+    const ov = document.getElementById('overlay'), img = document.getElementById('shot');
+    for (const [b, note] of kase.drags) {
+      const s = img.clientWidth / img.naturalWidth, r = ov.getBoundingClientRect();
+      const at = (type, x, y) => ov.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX: r.left + x * s, clientY: r.top + y * s }));
+      at('mousedown', b[0], b[1]); at('mousemove', b[2], b[3]); at('mouseup', b[2], b[3]); at('click', b[2], b[3]);
+      const inputs = document.querySelectorAll('#list .note');
+      const input = inputs[inputs.length - 1];
+      input.value = note; input.dispatchEvent(new Event('input')); input.blur();
+    }
+  }, LOAD_MS + 400);
   if (kase.picks) setTimeout(() => {
     // Pick by clicking the overlay, exactly as a user would.
     const ov = document.getElementById('overlay'), img = document.getElementById('shot');
@@ -246,6 +260,16 @@ window.acquireVsCodeApi = () => ({
     const screen = kase.screen && DATA.screens[kase.screen];
     if (m.type === 'ready') play();
     else if (m.type === 'resolve' && screen) post({ type: 'sources', id: m.id, sources: screen.sources[m.id] || [] }, 350);
+    else if (m.type === 'resolveArea' && screen) {
+      const [x1, y1, x2, y2] = m.region;
+      // The same rule as elementsIn in context.ts.
+      const inside = screen.named.filter((id) => {
+        const b = screen.nodes[id].b, all = (b[2] - b[0]) * (b[3] - b[1]);
+        const in_ = Math.max(0, Math.min(b[2], x2) - Math.max(b[0], x1)) * Math.max(0, Math.min(b[3], y2) - Math.max(b[1], y1));
+        return all > 0 && in_ >= all * 0.6;
+      }).slice(0, 15);
+      post({ type: 'area', key: m.key, labels: inside.map((id) => screen.nodes[id].label), sources: inside.flatMap((id) => (screen.sources[id] || []).slice(0, 1)) }, 350);
+    }
     else if (m.type === 'device' && screen) {
       // The panel shows its skeleton at once; the extension confirms it and captures.
       const label = (kase.devices.find((d) => d.serial === m.serial) || {}).label || m.serial;

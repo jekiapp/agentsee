@@ -1,10 +1,10 @@
 import * as vscode from 'vscode';
 import { AdbOptions, currentActivity, Device, dumpHierarchy, findAdb, listDevices, screenshot } from './adb';
 import { deliver, Delivery } from './chat';
-import { Capture, chatText, Pick } from './context';
-import { parseHierarchy } from './hierarchy';
+import { Capture, chatText, elementsIn, Pick } from './context';
+import { label, parseHierarchy } from './hierarchy';
 import { axToHierarchy, dumpAccessibility, IosError, isIos, listSimulators, pngSize, simScreenshot, udidOf } from './ios';
-import { DeviceOption, FromWebview, PickerPanel } from './panel';
+import { DeviceOption, FromWebview, PickerPanel, Region } from './panel';
 import { findSources, initSourceIndex, SourceRef } from './sourceMap';
 
 const LAST_DEVICE_KEY = 'agentsee.lastDevice';
@@ -193,6 +193,15 @@ function pickSession(context: vscode.ExtensionContext): Promise<{ png: Buffer; t
       return p;
     }
 
+    /** The elements inside a dragged area, each with its source locations. */
+    async function areaContents([x1, y1, x2, y2]: Region) {
+      const area = { x1, y1, x2, y2 };
+      const elements = await Promise.all(
+        elementsIn(capture!.hierarchy, area).map(async (node) => ({ node, sources: await sourcesFor(node.id) })),
+      );
+      return { area, elements };
+    }
+
     async function onMessage(msg: FromWebview) {
       switch (msg.type) {
         case 'ready':
@@ -211,6 +220,14 @@ function pickSession(context: vscode.ExtensionContext): Promise<{ png: Buffer; t
         case 'resolve':
           if (capture?.hierarchy.nodes[msg.id]) panel.sources(msg.id, await sourcesFor(msg.id));
           break;
+        case 'resolveArea': {
+          if (!capture) break;
+          const { elements } = await areaContents(msg.region);
+          // The card shows one source per element, without repeats.
+          const first = new Map(elements.flatMap((e) => e.sources.slice(0, 1)).map((s) => [`${s.file}:${s.line}`, s]));
+          panel.areaInfo(msg.key, elements.map((e) => label(e.node)), [...first.values()]);
+          break;
+        }
         case 'openSource':
           await openSource(msg.file, msg.line);
           break;
@@ -222,6 +239,10 @@ function pickSession(context: vscode.ExtensionContext): Promise<{ png: Buffer; t
           const c = capture;
           const picks: Pick[] = [];
           for (const p of msg.picks) {
+            if ('region' in p) {
+              picks.push({ ...(await areaContents(p.region)), note: String(p.note ?? '') });
+              continue;
+            }
             const node = c.hierarchy.nodes[p.id];
             if (node) picks.push({ node, note: String(p.note ?? ''), sources: await sourcesFor(p.id) });
           }

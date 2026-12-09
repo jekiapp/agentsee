@@ -13,6 +13,5 @@ dist/context.js
 dist/ios.js
 native/**
 docs/**
-HANDOFF.md
 scripts/**
 dev/**

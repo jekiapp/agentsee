@@ -144,3 +144,46 @@ test('built helper reports usage and trust as JSON', { skip: !existsSync(path.jo
   const out = JSON.parse(execFileSync(path.join(__dirname, '..', 'dist', 'agentsee-ax'), ['--trusted'], { encoding: 'utf8' }));
   assert.equal(typeof out.trusted, 'boolean');
 });
+
+test('chat text leaves out unnamed neighbours, "more" markers and a redundant path', () => {
+  const button = (over) => ({ role: 'AXButton', enabled: true, frame: { x: 0, y: 0, w: 10, h: 10 }, ...over });
+  const flat = ios.axToHierarchy(
+    {
+      host: 'Device Hub',
+      window: { title: 'x' },
+      content: { x: 0, y: 0, w: 390, h: 844 },
+      nodes: [
+        { role: 'AXImage', enabled: true, frame: { x: 0, y: 0, w: 10, h: 10 } },
+        button({}),
+        button({ id: 'members', label: '1 members' }),
+        ...Array.from({ length: 30 }, (_, i) => button({ label: `Row ${i}` })),
+      ],
+    },
+    1170,
+    2532,
+  );
+  const node = flat.nodes.find((n) => n.resourceId === 'members');
+  const text = chatText({ hierarchy: flat, screenshot: Buffer.alloc(0), platform: 'ios', capturedAt: 'x' }, [{ node, note: '', sources: [] }]);
+  assert.ok(!text.includes(' more'), text);
+  assert.ok(!text.includes('path:'), text);
+  const tree = text.slice(text.indexOf('(nearby elements only):')).split('\n').slice(1);
+  assert.ok(!tree.includes('  Image') && !tree.includes('  Button (clickable)'), text);
+  assert.equal(tree.length, 1 + 1 + 12); // root, the pick, the 12 nearest named neighbours
+});
+
+test('the panel page script parses', () => {
+  // The script lives in a template string, where a wrong escape only fails once the page loads.
+  const esbuild = require('esbuild');
+  const { outputFiles } = esbuild.buildSync({
+    entryPoints: [path.join(__dirname, '..', 'src', 'panel.ts')],
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    write: false,
+    alias: { vscode: path.join(__dirname, 'vscode-stub.js') },
+  });
+  const m = { exports: {} };
+  new Function('module', 'exports', 'require', outputFiles[0].text)(m, m.exports, require);
+  const page = m.exports.html({ cspSource: 'x' });
+  new Function(/<script[^>]*>([\s\S]*)<\/script>/.exec(page)[1]);
+});
