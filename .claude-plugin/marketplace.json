@@ -1,5 +1,15 @@
 {
   "name": "agentsee",
-  "owner": { "name": "jekiapp" },
-  "plugins": [{ "name": "agentsee", "source": "./plugin" }]
+  "owner": {
+    "name": "jekiapp"
+  },
+  "metadata": {
+    "description": "Point at parts of your running Android or iOS app and send your coding agent a numbered screenshot, component details and source locations."
+  },
+  "plugins": [
+    {
+      "name": "agentsee",
+      "source": "./plugin"
+    }
+  ]
 }
