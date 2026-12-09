@@ -259,6 +259,7 @@ window.acquireVsCodeApi = () => ({
     parent.postMessage({ agentseePreview: m.type === 'send' ? { ...m } : { type: m.type } }, '*');
     const screen = kase.screen && DATA.screens[kase.screen];
     if (m.type === 'ready') play();
+    else if (m.type === 'send') post({ type: 'sent', ok: true }, 600);
     else if (m.type === 'resolve' && screen) post({ type: 'sources', id: m.id, sources: screen.sources[m.id] || [] }, 350);
     else if (m.type === 'resolveArea' && screen) {
       const [x1, y1, x2, y2] = m.region;
@@ -313,12 +314,12 @@ const index = `<!DOCTYPE html>
   <h2>Cases</h2>
   ${cases.map((c) => `<a data-case="${c.id}">${c.title}</a>`).join('\n  ')}
   <h2>Theme</h2><div class="seg"><a data-theme="dark">Dark</a><a data-theme="light">Light</a></div>
-  <h2>Editor size</h2><div class="seg"><a data-size="1180x760">Wide</a><a data-size="900x640">Medium</a><a data-size="720x560">Narrow</a></div>
+  <h2>View size</h2><div class="seg"><a data-size="340x760">Side bar</a><a data-size="1180x760">Wide</a><a data-size="900x640">Medium</a></div>
 </nav>
 <div class="stage"><div class="wrap"><iframe id="f"></iframe></div><div id="log">Messages from the panel appear here. Press Enter or Send to see the annotated image.</div></div>
 <script>
   const q = new URLSearchParams(location.search);
-  const state = { case: q.get('case') || '${cases[0].id}', theme: q.get('theme') || 'dark', size: q.get('size') || '1180x760' };
+  const state = { case: q.get('case') || '${cases[0].id}', theme: q.get('theme') || 'dark', size: q.get('size') || '340x760' };
   function apply() {
     const [w, h] = state.size.split('x');
     const f = document.getElementById('f');

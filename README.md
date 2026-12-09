@@ -14,12 +14,12 @@ It works with Android Views and Jetpack Compose through `adb`, and with iOS Simu
 ## Usage
 
 1. Run your app on an Android emulator, a USB-debugging device, or an iOS Simulator. For iOS, keep the simulator showing in a Device Hub window (Xcode 26; Simulator.app in older Xcode).
-2. Press **⌃⌥⌘A** (or run **AgentSee: Pick Components to Chat**).
+2. Press **⌃⌥⌘A** (or run **AgentSee: Pick Components to Chat**, or click the AgentSee icon). The picker lives in its own side bar tab; drag it to the other side bar or the bottom panel if you prefer.
 3. Pick the device in the dropdown. Emulators are listed by AVD name, booted simulators under **iOS Simulators**, and the last one you used is preselected.
 4. Click components to pick them; click a pick again to remove it. **Drag** to select an area instead, for things with no element of their own, such as a SwiftUI card: the chat text lists what's inside it. Type an optional note for each pick.
-5. Press **Enter** (or **Send to chat**). The tab closes, and the image and text land in the chat input, ready for your request. **Esc** cancels.
+5. Press **Enter** (or **Send to chat**). The image and text land in the chat input, ready for your request, and the picks are cleared. **Esc** clears them without sending.
 
-**Recapture** takes a fresh screenshot and hierarchy (and clears the picks). Click a source location under a pick to open it.
+The tab stays open: press the shortcut again for a fresh capture (picks you haven't sent are kept). **Recapture** takes a fresh screenshot and hierarchy (and clears the picks). Click a source location under a pick to open it.
 
 ## Sending to the chat
 

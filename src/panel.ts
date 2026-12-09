@@ -8,11 +8,11 @@ export type FromWebview =
   | { type: 'ready' }
   | { type: 'device'; serial: string }
   | { type: 'recapture' }
+  | { type: 'refresh' }
   | { type: 'resolve'; id: number }
   | { type: 'resolveArea'; key: number; region: Region }
   | { type: 'openSource'; file: string; line: number }
-  | { type: 'send'; dataUrl: string; picks: ({ id: number; note: string } | { region: Region; note: string })[] }
-  | { type: 'cancel' };
+  | { type: 'send'; dataUrl: string; picks: ({ id: number; note: string } | { region: Region; note: string })[] };
 
 /** A dragged area in screenshot pixels: [x1, y1, x2, y2]. */
 export type Region = [number, number, number, number];
@@ -47,28 +47,45 @@ export function panelNodes(nodes: UiNode[]): PanelNode[] {
   }));
 }
 
-/** The picker tab. One per pick session; closing it cancels. */
-export class PickerPanel {
-  private readonly panel: vscode.WebviewPanel;
-  private disposed = false;
+/** The picker, living in the AgentSee side bar tab. */
+export class PickerView implements vscode.WebviewViewProvider {
+  static readonly id = 'agentsee.picker';
+  private view: vscode.WebviewView | undefined;
 
-  constructor(onMessage: (msg: FromWebview) => void, onClose: () => void) {
-    this.panel = vscode.window.createWebviewPanel(
-      'agentsee.picker',
-      'AgentSee',
-      { viewColumn: vscode.ViewColumn.Active, preserveFocus: false },
-      { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] },
-    );
-    this.panel.webview.html = html(this.panel.webview);
-    this.panel.webview.onDidReceiveMessage(onMessage);
-    this.panel.onDidDispose(() => {
-      this.disposed = true;
-      onClose();
+  constructor(
+    private readonly onMessage: (msg: FromWebview) => void,
+    private readonly onClosed: () => void,
+  ) {}
+
+  /** Called by the editor the first time the tab is shown. */
+  resolveWebviewView(view: vscode.WebviewView) {
+    this.view = view;
+    view.webview.options = { enableScripts: true, localResourceRoots: [] };
+    view.webview.onDidReceiveMessage(this.onMessage);
+    view.onDidDispose(() => {
+      this.view = undefined;
+      this.onClosed();
     });
+    view.webview.html = html(view.webview);
+  }
+
+  /** Whether the page has been created; if not, showing the tab creates it and it captures on load. */
+  get open(): boolean {
+    return this.view !== undefined;
   }
 
   private post(msg: unknown) {
-    if (!this.disposed) void this.panel.webview.postMessage(msg);
+    void this.view?.webview.postMessage(msg);
+  }
+
+  /** The shortcut was pressed while the tab already existed: the page asks for a fresh capture unless it holds picks. */
+  shortcut() {
+    this.post({ type: 'shortcut' });
+  }
+
+  /** Delivery finished. Picks are cleared only if it succeeded. */
+  sent(ok: boolean) {
+    this.post({ type: 'sent', ok });
   }
 
   /** Short status in the toolbar. "busy" also dims the screen. */
@@ -109,10 +126,6 @@ export class PickerPanel {
   /** What a dragged area contains. */
   areaInfo(key: number, labels: string[], sources: SourceRef[]) {
     this.post({ type: 'area', key, labels, sources: sources.map((s) => ({ file: s.file, line: s.line, kind: s.kind })) });
-  }
-
-  dispose() {
-    if (!this.disposed) this.panel.dispose();
   }
 }
 
@@ -176,7 +189,7 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
 
   /* layout */
   main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; height: calc(100vh - var(--bar-h)); }
-  .screen-area { position: relative; display: flex; align-items: center; justify-content: center; padding: 20px; overflow: auto;
+  .screen-area { container-type: size; min-width: 0; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; padding: 20px; overflow: auto;
     background-color: var(--bg);
     background-image: radial-gradient(circle, color-mix(in srgb, var(--fg) 12%, transparent) 1px, transparent 1.2px);
     background-size: 18px 18px; }
@@ -184,7 +197,7 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
   /* device frame */
   .frame { position: relative; padding: 9px; border-radius: 34px; background: #0d0d0f; box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 18px 50px rgba(0,0,0,.35); }
   .screen { position: relative; }
-  #shot { display: block; max-width: calc(100vw - 320px - 60px); max-height: calc(100vh - var(--bar-h) - 58px); border-radius: 26px; user-select: none; -webkit-user-drag: none; }
+  #shot { display: block; max-width: calc(100cqw - 18px); max-height: calc(100cqh - 18px); border-radius: 26px; user-select: none; -webkit-user-drag: none; }
   #overlay { position: absolute; inset: 0; cursor: crosshair; }
   .box { position: absolute; pointer-events: none; border-radius: 3px; }
   #hover { border: 1.5px dashed var(--hover); background: rgba(59,142,234,.12); }
@@ -200,7 +213,7 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
   .dimmer .spinner { width: 28px; height: 28px; border-width: 3px; }
 
   /* loading skeleton: a phone-shaped placeholder while the first capture from a device runs */
-  .skeleton .screen { height: calc(100vh - var(--bar-h) - 58px); max-height: 1000px; aspect-ratio: 9 / 20; border-radius: 26px; overflow: hidden; position: relative;
+  .skeleton .screen { height: min(100cqh - 18px, (100cqw - 18px) * 2.22, 1000px); aspect-ratio: 9 / 20; border-radius: 26px; overflow: hidden; position: relative;
     background: color-mix(in srgb, var(--fg) 7%, var(--bg)); }
   .skeleton .shimmer { position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--fg) 9%, transparent) 50%, transparent 70%);
     background-size: 250% 100%; animation: shimmer 1.4s ease-in-out infinite; }
@@ -228,10 +241,10 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
   aside { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); background: var(--side); }
   .side-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
   .count { min-width: 18px; padding: 0 6px; height: 18px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; background: var(--vscode-badge-background, #4d4d4d); color: var(--vscode-badge-foreground, #fff); font-size: 11px; letter-spacing: 0; }
-  .link { margin-left: auto; padding: 2px 4px; background: none; border: none; color: var(--vscode-textLink-foreground, #3794ff); text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12px; }
-  .list { flex: 1; overflow: auto; padding: 0 10px 10px; display: flex; flex-direction: column; gap: 8px; }
+  .list { flex: 1; min-height: 0; overflow: auto; padding: 0 10px 10px; display: flex; flex-direction: column; gap: 8px; }
   .placeholder { margin: 6px 4px; padding: 22px 16px; border: 1px dashed var(--border); border-radius: 8px; text-align: center; color: var(--muted); line-height: 1.5; }
   .placeholder svg { width: 24px; height: 24px; display: block; margin: 0 auto 8px; opacity: .8; }
+  .list > * { flex: none; }
   .card { border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; background: var(--raised); transition: border-color .12s; }
   .card:hover, .card.hl { border-color: color-mix(in srgb, var(--pick) 70%, transparent); }
   .card .row { display: flex; gap: 9px; align-items: flex-start; }
@@ -254,7 +267,28 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
   .primary:hover:not(:disabled) { background: var(--vscode-button-hoverBackground, #1177bb); }
   .primary:disabled { opacity: .45; cursor: default; }
   .secondary { padding: 7px 10px; border: none; color: var(--vscode-button-secondaryForeground, var(--fg)); background: var(--vscode-button-secondaryBackground, rgba(128,128,128,.2)); }
-  .secondary:hover { background: var(--vscode-button-secondaryHoverBackground, rgba(128,128,128,.3)); }
+  .secondary:disabled { opacity: .45; cursor: default; }
+  .secondary:hover:not(:disabled) { background: var(--vscode-button-secondaryHoverBackground, rgba(128,128,128,.3)); }
+  /* narrow, as in the side bar: the screen on top, the picks below it */
+  @media (max-width: 640px) {
+    body { display: flex; flex-direction: column; }
+    .bar { height: auto; flex: none; flex-wrap: wrap; gap: 4px 8px; padding: 6px 8px; }
+    .device { flex: 1; min-width: 0; }
+    .device select { width: 100%; max-width: none; }
+    .meta { order: 3; flex-basis: 100%; }
+    .meta:has(.act:empty) { display: none; }
+    .status { order: 4; flex-basis: 100%; max-width: 100%; }
+    .status:empty { display: none; }
+    main { flex: 1; min-height: 0; height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) var(--picks-h); }
+    .screen-area { padding: 10px; }
+    /* a fixed height, so the screenshot doesn't resize as picks are added; the list scrolls */
+    :root { --picks-h: clamp(200px, 36vh, 300px); }
+    aside { border-left: none; border-top: 1px solid var(--border); overflow: hidden; }
+    .side-head { padding: 8px 12px 6px; }
+    .placeholder { margin: 0 4px; padding: 10px; }
+    .placeholder svg { display: none; }
+    .foot { padding: 8px; }
+  }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -289,11 +323,11 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
     </div>
   </section>
   <aside>
-    <div class="side-head">Picks <span class="count" id="count">0</span><button class="link" id="clear" hidden>Clear all</button></div>
+    <div class="side-head">Picks <span class="count" id="count">0</span></div>
     <div class="list" id="list"></div>
     <div class="foot">
       <button id="send" class="primary" disabled><span id="sendLabel">Send to chat</span><kbd>↵</kbd></button>
-      <button id="cancel" class="secondary">Cancel<kbd>Esc</kbd></button>
+      <button id="clear" class="secondary" disabled>Clear<kbd>Esc</kbd></button>
     </div>
   </aside>
 </main>
@@ -306,6 +340,7 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
   let nodes = [];
   let picks = []; // { id, note, sources } or, for a dragged area, { key, region, labels, note, sources }
   let nextKey = 0;
+  let sending = false;
   const boundsOf = (p) => p.region || nodes[p.id].b;
   let hasScreen = false;
 
@@ -439,8 +474,8 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
     }
     if (focusIndex !== undefined) $('list').querySelectorAll('input')[focusIndex]?.focus();
     $('count').textContent = picks.length;
-    $('clear').hidden = picks.length < 2;
-    $('send').disabled = picks.length === 0;
+    $('clear').disabled = picks.length === 0;
+    $('send').disabled = sending || picks.length === 0;
     $('sendLabel').textContent = picks.length > 1 ? 'Send ' + picks.length + ' picks to chat' : 'Send to chat';
   }
   function addPick(pick) {
@@ -512,7 +547,11 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
     const i = picks.findIndex((p) => p.id === n.id);
     if (i === -1) addPick({ id: n.id }); else removePick(i);
   });
-  window.addEventListener('resize', () => { if (hasScreen) renderPicks(); });
+  // The screenshot rescales when the view or the pick list changes size. Only move the boxes:
+  // rebuilding the cards would take the focus out of a note being typed.
+  new ResizeObserver(() => {
+    if (hasScreen) picks.forEach((p, i) => { const box = $('picks').children[i]; if (box) place(box, boundsOf(p)); });
+  }).observe($('shot'));
 
   // ---- the annotated image: screenshot + red boxes + numbered badges, at full resolution ----
   function annotated() {
@@ -552,12 +591,14 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
   }
 
   function send() {
-    if (!picks.length || !hasScreen) return;
+    if (sending || !picks.length || !hasScreen) return;
+    sending = true;
+    $('send').disabled = true;
     vscode.postMessage({ type: 'send', dataUrl: annotated(), picks: picks.map((p) => (p.region ? { region: p.region, note: p.note } : { id: p.id, note: p.note })) });
   }
   $('send').addEventListener('click', send);
-  $('cancel').addEventListener('click', () => vscode.postMessage({ type: 'cancel' }));
-  $('clear').addEventListener('click', () => { picks = []; renderPicks(); });
+  const clearPicks = () => { picks = []; renderPicks(); };
+  $('clear').addEventListener('click', clearPicks);
   $('recapture').addEventListener('click', () => vscode.postMessage({ type: 'recapture' }));
   $('device').addEventListener('change', () => {
     const sel = $('device');
@@ -571,7 +612,7 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
     else if (ev.key === 'Escape') {
       ev.preventDefault();
       // Esc during a drag only drops the drag.
-      if (drag) { dragged = true; endDrag(); } else vscode.postMessage({ type: 'cancel' });
+      if (drag) { dragged = true; endDrag(); } else clearPicks();
     }
   });
 
@@ -588,6 +629,13 @@ export function html(webview: Pick<vscode.Webview, 'cspSource'>): string {
       const spinning = loading || (!$('empty').hidden && !$('emptySpin').hidden);
       if (m.kind === 'busy' && !hasScreen && !loading) showEmpty(m.text, '', true);
       if (m.kind === 'error' && !hasScreen && spinning) showEmpty("Couldn't capture the screen", esc(m.text), false);
+    } else if (m.type === 'sent') {
+      sending = false;
+      if (m.ok) picks = [];
+      renderPicks();
+    } else if (m.type === 'shortcut') {
+      // Unsent picks are kept; otherwise show what's on the device now.
+      if (!picks.length) vscode.postMessage({ type: 'refresh' });
     } else if (m.type === 'loading') {
       showLoading(m.title, m.detail);
     } else if (m.type === 'empty') {

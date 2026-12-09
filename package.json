@@ -73,6 +73,25 @@
           "description": "How picks are sent to Cursor's chat."
         }
       }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "agentsee",
+          "title": "AgentSee",
+          "icon": "media/agentsee.svg"
+        }
+      ]
+    },
+    "views": {
+      "agentsee": [
+        {
+          "type": "webview",
+          "id": "agentsee.picker",
+          "name": "Picker",
+          "icon": "media/agentsee.svg"
+        }
+      ]
     }
   },
   "scripts": {
